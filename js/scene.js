@@ -1,6 +1,6 @@
 // The header landscape. It is drawn from the forecast, not decoration alone:
-// drift height is the running snowfall total, the teal layer is the lake-effect part,
-// flakes fall only over days with snow, and they lean with the wind.
+// the drift is the estimated snow on the ground each hour, with its lake-effect part in teal.
+// The dashed line is all the snow that has fallen, so the gap is what melted or settled. Flakes fall only over days with snow, and they lean with the wind.
 const Scene = {
   days: [], flakes: [], grow: 1, frame: 0, visible: true,
   calm: matchMedia('(prefers-reduced-motion: reduce)'),
@@ -28,13 +28,14 @@ const Scene = {
     document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = this.sky[0]; });
   },
 
-  // days: [{ snow, lake, dir }] in cm. animate: let the drift rise from nothing.
-  set(days, hour, animate) {
+  // days: [{ snow, lake, dir }], pack: hourly { depth, lake, fallen }, all cm.
+  // animate: let the drift rise from nothing.
+  set(days, pack, hour, animate) {
     this.days = days;
     this.setSky(hour);
-    let snow = 0, lake = 0;
-    this.sum = [[0, 0], ...days.map(d => [snow += d.snow, lake += d.lake])];
-    this.scale = Math.max(snow, 15); // a full-height drift is at least 15 cm, so light snow looks light
+    const smooth = v => v.map((_, i) => { const w = v.slice(Math.max(0, i - 3), i + 4); return w.reduce((a, b) => a + b, 0) / w.length; });
+    this.pack = pack && { depth: smooth(pack.depth), lake: smooth(pack.lake), fallen: smooth(pack.fallen) };
+    this.scale = Math.max(15, ...(pack?.fallen ?? [])); // full height is at least 15 cm, so light snow looks light
     this.start = animate && !this.calm.matches ? performance.now() : 0;
     this.grow = this.start ? 0 : 1;
     this.seed(); this.run();
@@ -49,17 +50,20 @@ const Scene = {
     this.ledge = small ? 62 : 70;    // snow under the day labels
     this.rise = small ? 96 : 140;    // height of a full drift
     this.seed(); this.draw(); this.run(); // draw now: resizing a canvas clears it
-    if (this.sum && typeof renderScene === 'function' && state.raw && state.days.length) renderScene();
+    if (this.pack && typeof renderScene === 'function' && state.raw && state.days.length) renderScene();
   },
 
-  heightAt(day) { return (this.sum?.[day]?.[0] ?? 0) / (this.scale || 1) * this.rise; },
+  // Height in pixels of the dashed line at its highest over a day.
+  lineAt(day) { return Math.max(0, ...(this.pack?.fallen.slice(day * 24, day * 24 + 24) ?? [])) / this.scale * this.rise; },
 
-  surface(x) {
-    if (!this.sum) return this.H - this.ledge;
-    const t = Math.max(0, Math.min(this.days.length - 0.001, x / this.W * this.days.length)), i = Math.floor(t), f = t - i;
-    const a = this.heightAt(i), b = this.heightAt(i + 1);
-    return this.H - this.ledge - (a + (b - a) * f * f * (3 - 2 * f)) * this.grow;
+  // y of a series at a position across the width.
+  yOf(series, x) {
+    const v = this.pack?.[series], base = this.H - this.ledge;
+    if (!v?.length) return base;
+    const t = Math.max(0, Math.min(v.length - 1, x / this.W * v.length - 0.5)), i = Math.floor(t), next = v[Math.min(v.length - 1, i + 1)];
+    return base - (v[i] + (next - v[i]) * (t - i)) / this.scale * this.rise * this.grow;
   },
+  surface(x) { return this.yOf('depth', x); },
 
   seed() {
     const total = this.days.reduce((s, d) => s + d.snow, 0);
@@ -105,15 +109,13 @@ const Scene = {
     if (!this.calm.matches && (this.flakes.length || this.grow < 1)) this.frame = requestAnimationFrame(n => this.tick(n));
   },
 
-  drift(k) { // k = 0: all snow, 1: lake-effect layer only
-    const c = this.ctx, n = Math.max(1, this.days.length), base = this.H - this.ledge;
-    const y = i => base - (this.sum?.[i]?.[k] ?? 0) / (this.scale || 1) * this.rise * this.grow;
-    c.beginPath(); c.moveTo(0, this.H); c.lineTo(0, y(0));
-    for (let i = 0; i < n; i++) {
-      const x0 = i / n * this.W, x1 = (i + 1) / n * this.W, m = (x0 + x1) / 2;
-      c.bezierCurveTo(m, y(i), m, y(this.sum ? i + 1 : 0), x1, y(this.sum ? i + 1 : 0));
-    }
-    c.lineTo(this.W, this.H); c.closePath(); c.fill();
+  trace(series, reverse) {
+    const step = 3, n = Math.ceil(this.W / step);
+    for (let i = 0; i <= n; i++) { const x = Math.min(this.W, (reverse ? n - i : i) * step); this.ctx.lineTo(x, this.yOf(series, x)); }
+  },
+  drift(series) {
+    const c = this.ctx;
+    c.beginPath(); c.moveTo(0, this.H); this.trace(series); c.lineTo(this.W, this.H); c.closePath(); c.fill();
   },
 
   draw() {
@@ -137,8 +139,14 @@ const Scene = {
     c.globalAlpha = 1;
     const snow = c.createLinearGradient(0, base - this.rise, 0, this.H);
     snow.addColorStop(0, '#ffffff'); snow.addColorStop(1, '#d3e2ef');
-    c.fillStyle = snow; this.drift(0);
-    if (this.sum?.at(-1)[1] > 0.1) { c.fillStyle = '#7fd8c5'; this.drift(1); }
+    if (this.pack) { // what fell but didn't last
+      c.fillStyle = 'rgb(255 255 255 / .13)';
+      c.beginPath(); this.trace('fallen'); this.trace('depth', true); c.closePath(); c.fill();
+      c.strokeStyle = 'rgb(255 255 255 / .85)'; c.lineWidth = 1.5; c.setLineDash([5, 5]);
+      c.beginPath(); this.trace('fallen'); c.stroke(); c.setLineDash([]);
+    }
+    c.fillStyle = snow; this.drift('depth');
+    c.fillStyle = '#7fd8c5'; this.drift('lake');
     c.fillStyle = '#e3edf5'; c.fillRect(0, base, this.W, this.ledge + 1);
   },
 };

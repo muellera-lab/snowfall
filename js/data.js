@@ -13,7 +13,8 @@ const MODELS = [
 const ENSEMBLES = ['gfs_seamless', 'ecmwf_ifs025', 'gem_global'];
 
 // ---------- cache ----------
-const CACHE = 'snow:v1:';
+const CACHE = 'snow:v2:'; // change when the stored data changes shape
+try { Object.keys(localStorage).filter(k => k.startsWith('snow:v1:')).forEach(k => localStorage.removeItem(k)); } catch { /* storage blocked */ }
 function cacheGet(key, maxMinutes) {
   try {
     const hit = JSON.parse(localStorage.getItem(CACHE + key));
@@ -51,7 +52,7 @@ async function fetchPoint(place, maxAge = 30) {
   const base = `latitude=${place.lat}&longitude=${place.lon}&timezone=auto&forecast_days=16`;
   const raw = await getJSON(`https://api.open-meteo.com/v1/forecast?${base}&models=${ids}` +
     '&daily=snowfall_sum,temperature_2m_max,temperature_2m_min,weather_code' +
-    '&hourly=snowfall,temperature_850hPa,temperature_925hPa,wind_speed_850hPa,wind_direction_850hPa,' +
+    '&hourly=snowfall,temperature_2m,precipitation,wind_speed_10m,snow_depth,temperature_850hPa,temperature_925hPa,wind_speed_850hPa,wind_direction_850hPa,' +
     'wind_speed_925hPa,wind_direction_925hPa,wind_direction_700hPa');
   raw.fetched = Date.now();
   cacheSet(key, raw);

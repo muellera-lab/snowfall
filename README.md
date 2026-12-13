@@ -17,6 +17,7 @@ On the phone, open the site and choose **Add to Home Screen**.
 | `serve.py` | Serves the page and refreshes `js/lake-temps.js` from NOAA twice a day |
 | `js/data.js` | Open-Meteo, National Weather Service alerts, caching |
 | `js/lake.js` | Lake-effect analysis and the model mix |
+| `js/snowpack.js` | Melting, settling and snow on the ground |
 | `js/map.js` | Shaded snowfall map |
 | `js/scene.js` | Snow scene at the top, drawn from the forecast |
 | `js/app.js` | Interface. `HOME`, near the top, sets the place the app opens on |
@@ -25,5 +26,7 @@ On the phone, open the site and choose **Add to Home Screen**.
 **The mix** is a plain average of the ticked models that reach that day. Regional models stop after 2–11 days, so later days rest on fewer models.
 
 **Lake-effect part** is snow falling in hours when the lake is at least 13 °C warmer than the air at 850 hPa, the wind has crossed at least 60 km of open water, it turns no more than 60° with height, and the place is within 160 km of the shore. Thresholds are at the top of `js/lake.js`. The None/Low/Moderate/High potential is this app's own index, not an official product.
+
+**Snow on the ground** (`js/snowpack.js`) is simulated hourly from the mix, starting from the models' current snow depth. Dry-hour melt uses the [USDA NRCS degree-day method](https://mail.irrigationtoolbox.com/NEH/Part630_Hydrology/H_210_630_11.pdf) at its default 2.74 mm/°C-day (0.06 in/°F-day). Rainy hours use the US Army Corps of Engineers EM 1110-2-1406 rain-on-snow equation. Settling moves density toward 300 kg/m³ at 1% an hour. Sunshine, drifting and warm ground are left out.
 
 **Limits:** Open-Meteo's free service is for non-commercial use, with about 10,000 calls a day. Each new map area uses roughly 300, and results are cached for 3 hours.

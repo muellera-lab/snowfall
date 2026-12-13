@@ -63,6 +63,7 @@ function renderHero() {
     if (big > 7) text += ' That far out, expect the timing and amount to change.';
   }
   const near = state.days[0].setup.nearLake;
+  const ground = enabled().size ? groundText() : '';
   $('#hero').innerHTML = `
     <div class="herotop">
       <h1>${esc(state.place.name)} <span>${esc(state.place.region)}</span></h1>
@@ -76,20 +77,35 @@ function renderHero() {
       ${near ? `<div class="lakefig"><b>${num(lake)}</b><span>${state.unit}</span><p><i class="key lake"></i>of it in lake-effect setups</p></div>` : ''}
     </div>
     <p class="summary">${esc(text)}${near ? '' : ' Lake-effect tracking covers places downwind of the Great Lakes, so it’s off here.'}</p>
-    <p class="updated">Updated ${new Date(state.raw.fetched).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}. The drift below shows the running total, before any melting.</p>`;
+    ${ground ? `<p class="summary">${ground}</p>` : ''}
+    <p class="driftkey"><span><i class="key ground"></i>On the ground (estimate)</span><span><i class="dash"></i>All the snow that falls</span></p>
+    <p class="updated">Updated ${new Date(state.raw.fetched).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</p>`;
   renderScene();
+}
+
+// One sentence on how the snow on the ground builds, melts and rebuilds.
+function groundText() {
+  const depth = state.days.map(d => d.ground.depth), last = DAYS - 1, BARE = 0.25; // cm
+  const on = i => i ? fmtDate(state.days[i].date, { weekday: 'short', month: 'short', day: 'numeric' }) : 'today';
+  const peak = depth.indexOf(Math.max(...depth)), end = `<strong>${amt(depth[last])} on the ground</strong>`;
+  if (depth[peak] < BARE) return state.days.some(d => d.snow >= NOTABLE) ? 'Little or none of it should last on the ground.' : '';
+  if (peak === last || depth[peak] - depth[last] < 0.5) return `After melting and settling, expect about ${end} by ${on(last)}.`;
+  const bare = depth.findIndex((v, i) => i > peak && v < BARE);
+  if (bare < 0) return `After melting and settling, expect about ${end} by ${on(last)}, down from ${amt(depth[peak])} on ${on(peak)}.`;
+  const gone = `Snow on the ground should peak near <strong>${amt(depth[peak])}</strong> ${peak ? `on ${on(peak)}` : 'today'}, then mostly melt by ${on(bare)}`;
+  return depth[last] >= BARE ? `${gone}. By ${on(last)}, expect about ${end}.` : `${gone}.`;
 }
 
 let sceneKey = '';
 function renderScene() {
   const hourNow = new Date(Date.now() + state.raw.utc_offset_seconds * 1000).getUTCHours();
   const days = state.days.map(d => ({ snow: d.snow ?? 0, lake: Math.min(d.lake, d.snow ?? 0), dir: d.setup.detail?.dir ?? null }));
-  const key = `${state.place.lat},${state.place.lon}`, data = JSON.stringify([key, hourNow, days]);
-  if (data !== Scene.data) Scene.set(days, hourNow, key !== sceneKey);
+  const key = `${state.place.lat},${state.place.lon}`, data = JSON.stringify([key, hourNow, days, state.pack]);
+  if (data !== Scene.data) Scene.set(days, state.pack, hourNow, key !== sceneKey);
   Scene.data = data; sceneKey = key;
   $('#drift').innerHTML = state.days.map((d, i) => `
-    <button type="button" data-drift="${i}" class="${i === state.day ? 'sel' : ''}" aria-label="${fmtDate(d.date, { weekday: 'long', month: 'long', day: 'numeric' })}: ${d.snow == null ? 'no data' : amt(d.snow)}. Show details.">
-      ${toUnit(d.snow ?? 0) >= 0.1 ? `<b style="--h:${(Math.max(Scene.heightAt(i), Scene.heightAt(i + 1))).toFixed(0)}px">${num(d.snow)}</b>` : ''}
+    <button type="button" data-drift="${i}" class="${i === state.day ? 'sel' : ''}" aria-label="${fmtDate(d.date, { weekday: 'long', month: 'long', day: 'numeric' })}: ${d.snow == null ? 'no data' : `${amt(d.snow)} of new snow, ${amt(d.ground.depth)} on the ground`}. Show details.">
+      ${toUnit(d.snow ?? 0) >= 0.1 ? `<b style="--h:${Scene.lineAt(i).toFixed(0)}px">+${num(d.snow)}</b>` : ''}
       <span>${i ? `${fmtDate(d.date, { weekday: 'short' })}` : 'Now'}</span><small>${dateOf(d.date).getUTCDate()}</small>
     </button>`).join('');
 }
@@ -154,6 +170,10 @@ function detail(d, i) {
   const facts = [];
   if (totals.length > 1) facts.push(`The ${totals.length} models in the mix range from ${amt(Math.min(...totals))} to ${amt(Math.max(...totals))}.`);
   if (d.ens) facts.push(`Across ${d.ens.members.length} ensemble runs, the likely range is ${num(d.ens.lo)}–${amt(d.ens.hi)}.`);
+  if (d.ground.depth > 0.1 || d.ground.lost > 0.1) {
+    facts.push(`On the ground by midnight: about ${amt(d.ground.depth)}${d.ground.lost > 0.1 ? `, after ${amt(d.ground.lost)} is lost to settling${d.ground.thaw ? ` and ${d.ground.thaw} hour${d.ground.thaw > 1 ? 's' : ''} above freezing` : ''}` : ''}.`);
+    if (d.ground.models) facts.push(`The weather models’ own estimates run from ${amt(d.ground.models[0])} to ${amt(d.ground.models[1])}.`);
+  }
   if (i === 0) facts.push('Today’s total covers the whole day, including hours already past.');
   let lakeText = '';
   if (s.nearLake) {
@@ -193,6 +213,7 @@ function renderModels() {
       <button type="button" data-pick="${i}" aria-label="Show ${fmtDate(d.date, { weekday: 'long', month: 'long', day: 'numeric' })} on the map">${i ? fmtDate(d.date, { weekday: 'short' }) : 'Today'}<small>${dateOf(d.date).getUTCDate()}</small></button></th>`).join('')}<th scope="col">Total</th></tr></thead>
     <tbody><tr class="mix"><th scope="row">Mix<small>average of ticked models</small></th>${mix.map(cell).join('')}${total(mix)}</tr>
     ${state.days[0].setup.nearLake ? `<tr class="lakerow"><th scope="row"><span><i class="key lake"></i>Lake-effect part</span></th>${state.days.map((d, i) => `<td class="${state.day === i ? 'sel' : ''}">${d.snow == null ? '·' : num(d.lake)}</td>`).join('')}${total(state.days.map(d => d.snow == null ? null : d.lake))}</tr>` : ''}
+    <tr class="lakerow"><th scope="row">On the ground<small>at midnight, estimated</small></th>${state.days.map((d, i) => `<td class="${state.day === i ? 'sel' : ''}">${d.snow == null ? '·' : num(d.ground.depth)}</td>`).join('')}<td></td></tr>
     ${MODELS.map(m => {
       const vals = state.days.map(d => d.models[m.id]?.total ?? null);
       return `<tr class="${state.off.has(m.id) ? 'off' : ''}"><th scope="row"><label><input type="checkbox" data-model="${m.id}" ${state.off.has(m.id) ? '' : 'checked'}><span>${m.name}<small>${m.note}</small></span></label></th>${vals.map(cell).join('')}${total(vals)}</tr>`;
@@ -204,6 +225,7 @@ function renderFoot() {
   $('#foot').innerHTML = `
     <p>Likely range is the middle 80% of GFS, ECMWF and GEM ensemble runs. It can sit below the mix because those runs are coarser and miss narrow lake bands.
     The lake-effect part is snow that falls while the wind, fetch and temperature contrast favour lake effect; it can include some ordinary storm snow.
+    Snow on the ground is this app’s estimate, run hour by hour with the mix’s temperature, rain and wind. It uses the USDA degree-day melt rate, the US Army Corps of Engineers rain-on-snow formula and a standard settling rate. It leaves out sunshine, drifting, shoveling and warm ground, which melts early-season snow faster.
     ${state.live ? `Lake temperatures: NOAA analysis for ${fmtDate(state.live.date, { month: 'short', day: 'numeric' })}.` : 'Lake temperatures: seasonal averages, because no recent NOAA analysis is available.'}</p>
     <p>Updated ${t}. Data from <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), <a href="https://coastwatch.glerl.noaa.gov/">NOAA GLERL</a> and the <a href="https://www.weather.gov/">National Weather Service</a>. For travel and safety decisions, rely on official forecasts and warnings.</p>`;
 }
@@ -221,6 +243,7 @@ function renderControls() {
 function renderAll() {
   if (!state.raw) return;
   state.days = analyse(state.raw, state.ens, state.live, state.place, enabled());
+  state.pack = addSnowpack(state.days, state.raw, enabled());
   // Today's range can't exclude the temperature it is right now.
   const today = state.days[0], now = state.now;
   if (now?.temp != null && now.date === today.date && today.hi != null) {
@@ -315,7 +338,7 @@ async function load(place, refresh = false) {
       return;
     }
     state.raw = null; $('#content').hidden = true;
-    $('#hero').innerHTML = $('#drift').innerHTML = ''; Scene.data = sceneKey = ''; Scene.set([], new Date().getHours());
+    $('#hero').innerHTML = $('#drift').innerHTML = ''; Scene.data = sceneKey = ''; Scene.set([], null, new Date().getHours());
     $('#status').innerHTML = `${esc(e.message)} <button type="button" class="link" id="retry">Retry</button>`;
     return;
   }

@@ -63,7 +63,10 @@ h1 span { font-weight: 300; }
 .figures p { margin: 6px 0 0; font-size: 17px; }
 .lakefig .key { background: #7fd8c5; }
 .summary { font-size: 21px; line-height: 1.4; max-width: 36em; margin: 20px 0 6px; text-wrap: pretty; }
-.updated { font-size: 14px; margin: 0; }
+.summary + .summary { margin-top: 6px; } .summary strong { font-weight: 800; }
+.updated { font-size: 14px; margin: 4px 0 0; }
+.driftkey { display: flex; flex-wrap: wrap; gap: 2px 20px; font-size: 15px; margin: 12px 0 0; }
+.key.ground { background: #fff; } .dash { display: inline-block; width: 22px; margin-right: 7px; border-top: 2px dashed #fff; vertical-align: 4px; }
 #drift { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); height: 250px; margin-top: auto; }
 #drift button { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; padding: 0 0 13px; border: 0; background: none; color: #0d2440; line-height: 1.2; }
 #drift button:hover { background: linear-gradient(transparent, rgb(255 255 255 / .22)); }
@@ -185,11 +188,11 @@ footer { margin-top: 40px; font-size: 14px; color: var(--dim); } footer p { max-
   #drift { height: 196px; margin-top: 20px; }
   #drift button { padding-bottom: 12px; }
   #drift span { font-size: 11px; letter-spacing: -.02em; } #drift small { font-size: 13px; }
-  #drift b { font-size: 14px; bottom: calc(62px + var(--h) + 6px); letter-spacing: -.03em; }
+  #drift b { font-size: 12px; bottom: calc(62px + var(--h) + 6px); letter-spacing: -.03em; }
   #search { flex: 1 0 100%; max-width: none; }
   main { padding: 24px 12px 40px; }
   .figures { gap: 24px; margin-top: 8px; } .figures b { font-size: 44px; } .figures .total b { font-size: 96px; } .figures p { font-size: 15px; } .figures span { font-size: 20px; margin-left: 5px; }
-  .summary { font-size: 17px; }
+  .summary { font-size: 16px; margin-top: 12px; } .driftkey { font-size: 14px; margin-top: 8px; }
   .day { grid-template-columns: 46px 22px 64px minmax(0, 1fr) 54px; gap: 7px; padding: 8px 4px; }
   .temps > span { font-size: 14px; }
   .amount { font-size: 20px; }
