@@ -58,6 +58,18 @@ async function fetchPoint(place, maxAge = 30) {
   return raw;
 }
 
+// Temperature right now, in °C.
+async function fetchNow(place, maxAge = 10) {
+  const key = `now:${place.lat.toFixed(3)},${place.lon.toFixed(3)}`;
+  const cached = cacheGet(key, maxAge);
+  if (cached) return cached;
+  const { current } = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}` +
+    '&timezone=auto&current=temperature_2m,apparent_temperature');
+  const now = { temp: current.temperature_2m, feels: current.apparent_temperature, date: current.time.slice(0, 10) };
+  cacheSet(key, now);
+  return now;
+}
+
 // All ensemble members' daily snowfall: members[day] = [cm, ...]
 async function fetchEnsemble(place, maxAge = 120) {
   const key = `ens:${place.lat.toFixed(3)},${place.lon.toFixed(3)}`;

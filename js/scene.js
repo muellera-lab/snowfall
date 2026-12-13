@@ -52,7 +52,7 @@ const Scene = {
     if (this.sum && typeof renderScene === 'function' && state.raw && state.days.length) renderScene();
   },
 
-  heightAt(day) { return this.sum ? this.sum[day][0] / this.scale * this.rise : 0; },
+  heightAt(day) { return (this.sum?.[day]?.[0] ?? 0) / (this.scale || 1) * this.rise; },
 
   surface(x) {
     if (!this.sum) return this.H - this.ledge;
@@ -107,7 +107,7 @@ const Scene = {
 
   drift(k) { // k = 0: all snow, 1: lake-effect layer only
     const c = this.ctx, n = Math.max(1, this.days.length), base = this.H - this.ledge;
-    const y = i => base - (this.sum ? this.sum[i][k] / this.scale * this.rise * this.grow : 0);
+    const y = i => base - (this.sum?.[i]?.[k] ?? 0) / (this.scale || 1) * this.rise * this.grow;
     c.beginPath(); c.moveTo(0, this.H); c.lineTo(0, y(0));
     for (let i = 0; i < n; i++) {
       const x0 = i / n * this.W, x1 = (i + 1) / n * this.W, m = (x0 + x1) / 2;

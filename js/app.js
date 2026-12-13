@@ -11,7 +11,7 @@ const state = {
   place: lastPlace() || HOME, recents: saved('recents', []), unit: saved('unit', 'in'),
   off: new Set(saved('off', [])), scope: saved('scope', 'local'),
   sum: 'day', mapModel: 'mix', day: 0, open: null,
-  raw: null, ens: null, live: loadLakeTemps(), alerts: undefined, days: [], grid: null, load: 0, gridLoad: 0, timer: null,
+  raw: null, now: null, ens: null, live: loadLakeTemps(), alerts: undefined, days: [], grid: null, load: 0, gridLoad: 0, timer: null,
 };
 
 // ---------- formatting ----------
@@ -64,7 +64,13 @@ function renderHero() {
   }
   const near = state.days[0].setup.nearLake;
   $('#hero').innerHTML = `
-    <h1>${esc(state.place.name)} <span>${esc(state.place.region)}</span></h1>
+    <div class="herotop">
+      <h1>${esc(state.place.name)} <span>${esc(state.place.region)}</span></h1>
+      <div class="now">
+        ${state.now?.temp != null ? `<b aria-label="${temp(state.now.temp)} now">${temp(state.now.temp)}</b><span>Now, feels like ${temp(state.now.feels)}</span>` : ''}
+        <span class="hilo">Today’s high <strong>${temp(state.days[0].hi)}</strong> low <strong>${temp(state.days[0].lo)}</strong></span>
+      </div>
+    </div>
     <div class="figures">
       <div class="total"><b>${num(total)}</b><span>${state.unit}</span><p>of snow in the next 15 days</p></div>
       ${near ? `<div class="lakefig"><b>${num(lake)}</b><span>${state.unit}</span><p><i class="key lake"></i>of it in lake-effect setups</p></div>` : ''}
@@ -215,6 +221,11 @@ function renderControls() {
 function renderAll() {
   if (!state.raw) return;
   state.days = analyse(state.raw, state.ens, state.live, state.place, enabled());
+  // Today's range can't exclude the temperature it is right now.
+  const today = state.days[0], now = state.now;
+  if (now?.temp != null && now.date === today.date && today.hi != null) {
+    today.hi = Math.max(today.hi, now.temp); today.lo = Math.min(today.lo, now.temp);
+  }
   renderHero(); renderDays(); renderModels(); renderFoot(); renderControls(); renderMap();
 }
 
@@ -288,7 +299,7 @@ function stop() { clearInterval(state.timer); state.timer = null; renderControls
 async function load(place, refresh = false) {
   const token = ++state.load;
   stop();
-  if (!refresh) Object.assign(state, { place, ens: null, alerts: undefined, day: 0, open: null });
+  if (!refresh) Object.assign(state, { place, now: null, ens: null, alerts: undefined, day: 0, open: null });
   $('#refresh').disabled = true;
   $('#status').textContent = refresh ? 'Refreshing…' : `Loading ${place.name}…`;
   if (!refresh) document.querySelectorAll('#content, #hero, #drift').forEach(x => x.classList.add('loading'));
@@ -323,6 +334,7 @@ async function load(place, refresh = false) {
   renderAll(); renderAlerts();
   // A map costs about 300 API calls, so a refresh reuses one less than 30 minutes old.
   loadMap(refresh ? 30 : undefined);
+  add(fetchNow(place, refresh ? 1 : undefined), 'now', renderAll);
   add(fetchEnsemble(place, refresh ? 10 : undefined), 'ens', renderAll);
   add(fetchAlerts(place), 'alerts', renderAlerts);
 }
@@ -398,7 +410,8 @@ darkQuery.addEventListener('change', renderAll);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !navigator.onLine || !state.raw) return;
   if (Date.now() - state.raw.fetched > 3600000) return load(state.place, true);
-  const token = state.load; // alerts can change quickly, so always recheck them
+  const token = state.load; // alerts and temperature change quickly, so always recheck them
+  fetchNow(state.place).then(v => { if (token === state.load) { state.now = v; renderAll(); } }).catch(() => {});
   fetchAlerts(state.place).then(v => { if (token === state.load) { state.alerts = v; renderAlerts(); } });
 });
 
