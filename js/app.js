@@ -375,11 +375,25 @@ async function runSearch() {
     showResults(r.length ? r.map((p, i) => `<li><button type="button" data-found="${i}">${esc(p.name)} <small>${esc(p.region)}</small></button></li>`).join('') : '<li class="none">No places found. Try the town name alone.</li>');
   } catch (e) { if (token === searchToken) showResults(`<li class="none">${esc(e.message)}</li>`); }
 }
-function choose(p) { searchToken++; clearTimeout(searchTimer); found = []; $('#q').value = ''; showResults(''); load(p); }
+// On phones the search box is tucked behind a magnifying glass.
+function toggleSearch(open) {
+  const bar = $('.bar');
+  if (bar.classList.contains('searching') === open) return;
+  bar.classList.toggle('searching', open);
+  $('#opensearch').setAttribute('aria-expanded', open);
+  if (open) $('#q').focus();
+  else { searchToken++; clearTimeout(searchTimer); found = []; $('#q').value = ''; showResults(''); }
+}
+function choose(p) { toggleSearch(false); searchToken++; clearTimeout(searchTimer); found = []; $('#q').value = ''; showResults(''); load(p); }
 
 $('#q').addEventListener('input', () => { clearTimeout(searchTimer); found = []; searchToken++; searchTimer = setTimeout(runSearch, 250); });
 $('#search').addEventListener('submit', async e => { e.preventDefault(); clearTimeout(searchTimer); if (!found.length) await runSearch(); if (found.length) choose(found[0]); });
-$('#q').addEventListener('keydown', e => { if (e.key === 'Escape') showResults(''); });
+$('#q').addEventListener('keydown', e => { if (e.key !== 'Escape') return;
+  showResults('');
+  if ($('.bar').classList.contains('searching')) { toggleSearch(false); $('#opensearch').focus(); }
+});
+$('#opensearch').addEventListener('click', () => toggleSearch(true));
+$('#closesearch').addEventListener('click', () => { toggleSearch(false); $('#opensearch').focus(); });
 $('#locate').addEventListener('click', () => {
   if (!navigator.geolocation) { $('#status').textContent = 'This browser can’t share your location. Search for your town instead.'; return; }
   $('#status').textContent = 'Finding your location…';
@@ -404,6 +418,7 @@ document.addEventListener('change', e => {
   $(`[data-model="${id}"]`).focus();
 });
 document.addEventListener('click', e => {
+  if (!e.target.closest('.bar')) toggleSearch(false);
   if (!e.target.closest('#search')) showResults('');
   const b = e.target.closest('button');
   if (!b) return;
