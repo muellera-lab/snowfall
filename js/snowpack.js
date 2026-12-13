@@ -57,10 +57,11 @@ function addSnowpack(days, raw, enabled) {
     const all = d.perHour.reduce((s, h) => s + h.snow, 0), lake = d.perHour.reduce((s, h) => s + h.lake, 0);
     return d.perHour.map((h, k) => {
       const i = n * 24 + k;
+      h.temp = mean('temperature_2m', i); // also shown in the hourly chart
       return {
         snow: all ? h.snow / all * (d.snow ?? 0) : (d.snow ?? 0) / 24,
         lake: lake ? h.lake / lake * Math.min(d.lake, d.snow ?? 0) : 0,
-        temp: mean('temperature_2m', i) ?? ((d.hi ?? 0) + (d.lo ?? 0)) / 2,
+        temp: h.temp ?? ((d.hi ?? 0) + (d.lo ?? 0)) / 2,
         precip: mean('precipitation', i) ?? 0, wind: mean('wind_speed_10m', i) ?? 0,
       };
     });

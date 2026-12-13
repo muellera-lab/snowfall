@@ -163,7 +163,9 @@ function renderDays() {
 function detail(d, i) {
   const top = Math.max(0.1, ...d.perHour.map(h => h.snow));
   const unit = state.unit, s = d.setup, x = s.detail;
-  const bars = d.perHour.map((h, n) => `<span class="hr" tabindex="0" data-tip="${hour(n)}: ${amt(h.snow)}${h.lake > 0.01 ? `, ${amt(h.lake)} lake effect` : ''}">
+  const tip = (h, n) => [`${hour(n)}:`, h.temp == null ? '' : `${tempUnit(h.temp)},`, num(h.snow) === '0' ? 'no snow' : `${amt(h.snow)} of snow`,
+    h.lake > 0.01 ? `(${amt(h.lake)} lake effect)` : ''].filter(Boolean).join(' ');
+  const bars = d.perHour.map((h, n) => `<span class="hr" tabindex="0" style="--p:${(n / 23).toFixed(2)}" data-tip="${tip(h, n)}">
       <i style="height:${(h.snow / top * 100).toFixed(1)}%"><i style="height:${h.snow ? Math.min(100, h.lake / h.snow * 100).toFixed(1) : 0}%"></i></i></span>`).join('');
   const snowy = d.perHour.some(h => h.snow > 0.01);
   const totals = d.used ? MODELS.filter(m => !state.off.has(m.id) && d.models[m.id]).map(m => d.models[m.id].total) : [];
@@ -190,7 +192,7 @@ function detail(d, i) {
   return `<div class="detail">
     ${snowy ? `<div class="hours" role="img" aria-label="Hourly snowfall, peaking at ${amt(top)} per hour">${bars}</div>
       <div class="ticks"><span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>12 AM</span></div>
-      <p class="note">Hourly snowfall in the mix. Tallest bar: ${num(top)} ${unit} in an hour.</p>` : '<p>No snow in the mix this day.</p>'}
+      <p class="note">Hourly snowfall in the mix. Tallest bar: ${num(top)} ${unit} in an hour. Point to or tap an hour for its temperature.</p>` : '<p>No snow in the mix this day.</p>'}
     <p>${facts.join(' ')}</p>${lakeText}</div>`;
 }
 

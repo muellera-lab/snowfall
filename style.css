@@ -121,9 +121,7 @@ button:disabled { opacity: .5; cursor: default; }
 .hr:hover { background: var(--line); }
 .hr > i { display: flex; align-items: flex-end; width: 100%; background: var(--snow); border-radius: 4px 4px 0 0; overflow: hidden; }
 .hr > i > i { width: 100%; background: var(--lake); }
-.hr:is(:hover, :focus)::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); padding: 5px 9px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 13px; white-space: nowrap; z-index: 5; pointer-events: none; }
-.hr:nth-child(-n+6)::after { left: 0 !important; transform: none !important; }
-.hr:nth-child(n+19)::after { left: auto !important; right: 0; transform: none !important; }
+.hr:is(:hover, :focus)::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(calc(var(--p) * -100%)); padding: 5px 9px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 13px; white-space: nowrap; z-index: 5; pointer-events: none; }
 .ticks { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); margin-top: 4px; }
 dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 12px 0; }
 dt { font-size: 13px; color: var(--dim); } dd { margin: 0; font-size: 20px; }
