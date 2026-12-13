@@ -32,3 +32,16 @@ jobs:
           path: _site
       - id: deploy
         uses: actions/deploy-pages@v5
+      # GitHub Pages has reported success while serving empty files, so compare what is really online.
+      - name: Check the live page
+        env:
+          PAGE: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          for try in $(seq 20); do
+            curl -s "$PAGE" -o plain.html || true
+            curl -s --compressed "$PAGE" -o compressed.html || true
+            if cmp -s plain.html _site/index.html && cmp -s compressed.html _site/index.html; then echo "Live page is correct"; exit 0; fi
+            sleep 15
+          done
+          echo "::error::The live page doesn't match this build. Run this workflow again."
+          exit 1

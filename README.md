@@ -6,7 +6,7 @@ Double-click `Start Snowfall.command`, or run `python3 serve.py`, then use http:
 
 ## Publishing to GitHub Pages
 
-`.github/workflows/publish.yml` publishes the app on every push to `main` and once a day with fresh lake temperatures. In the repository, set **Settings → Pages → Source** to **GitHub Actions** before the first run. Only the page, scripts and icons are published as the site; on a public repository the source is visible too.
+`.github/workflows/publish.yml` publishes the app on every push to `main` and once a day with fresh lake temperatures. In the repository, set **Settings → Pages → Source** to **GitHub Actions** before the first run. The build packs the scripts and styles into the page itself, then the workflow checks that the live page matches; if that step fails, run the workflow again. Only the page, scripts and icons are published as the site; on a public repository the source is visible too.
 
 GitHub pauses scheduled jobs after 60 days without repository activity. If that happens, re-enable the job under **Actions → Publish**. Until then the app falls back to seasonal lake averages after two weeks.
 

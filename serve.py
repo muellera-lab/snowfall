@@ -61,6 +61,25 @@ def saved_date(text):
     return m[1] if m and m[2].count(",") == CELLS - 1 else ""
 
 
+def single_page():
+    """index.html with our own scripts and styles inside it, so the page can't load with a file missing or out of date."""
+    def read(name):
+        with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+            return f.read()
+
+    def script(m):
+        code = read(m[1])
+        if re.search(r"</script|<!--", code, re.I):
+            raise ValueError(f"{m[1]} can't be placed inside the page")
+        return f"<script>\n{code}</script>"
+
+    page, styles = re.subn(r'<link rel="stylesheet" href="style\.css">', lambda m: f"<style>\n{read('style.css')}</style>", read("index.html"))
+    page, scripts = re.subn(r'<script src="(js/[\w-]+\.js)"></script>', script, page)
+    if styles != 1 or not scripts or 'src="js/' in page:
+        raise ValueError("index.html doesn't have the expected script and style tags")
+    return page
+
+
 def build(target, live_site):
     """Write the publishable site. If NOAA is down, keep the newest temperatures already online."""
     refresh_lake_temps(force=True)
@@ -75,10 +94,12 @@ def build(target, live_site):
                 f.write(online)
             print(f"Kept the online lake temperatures ({saved_date(online)})")
     os.makedirs(target)  # fails rather than overwrite an existing folder
-    for name in ("index.html", "style.css", "manifest.webmanifest"):
-        shutil.copy(os.path.join(ROOT, name), target)
-    for name in ("js", "icons"):
-        shutil.copytree(os.path.join(ROOT, name), os.path.join(target, name))
+    with open(os.path.join(target, "index.html"), "w", encoding="utf-8") as f:
+        f.write(single_page())
+    shutil.copy(os.path.join(ROOT, "manifest.webmanifest"), target)
+    shutil.copytree(os.path.join(ROOT, "icons"), os.path.join(target, "icons"))
+    os.makedirs(os.path.join(target, "js"))
+    shutil.copy(TEMPS, os.path.join(target, "js"))  # only read by the next build, above
     print(f"Site written to {target}")
 
 
