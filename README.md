@@ -18,7 +18,8 @@ On the phone, open the site and choose **Add to Home Screen**.
 | `js/data.js` | Open-Meteo, National Weather Service alerts, caching |
 | `js/lake.js` | Lake-effect analysis and the model mix |
 | `js/map.js` | Shaded snowfall map |
-| `js/app.js` | Interface |
+| `js/scene.js` | Snow scene at the top, drawn from the forecast |
+| `js/app.js` | Interface. `HOME`, near the top, sets the place the app opens on |
 | `js/lake-mask.js` | Which grid cells are which lake |
 
 **The mix** is a plain average of the ticked models that reach that day. Regional models stop after 2–11 days, so later days rest on fewer models.

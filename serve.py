@@ -82,6 +82,10 @@ def build(target, live_site):
     print(f"Site written to {target}")
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 64  # browsers open many connections at once
+
+
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.split("?")[0] == "/js/lake-temps.js":
@@ -108,7 +112,7 @@ if __name__ == "__main__":
         raise SystemExit(0)
     url = f"http://localhost:{a.port}"
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", a.port), partial(Handler, directory=ROOT))
+        server = Server(("127.0.0.1", a.port), partial(Handler, directory=ROOT))
     except OSError:
         print(f"Port {a.port} is in use; the app is probably already running at {url}")
         if not a.no_open:

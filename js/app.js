@@ -3,9 +3,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const saved = (k, fallback) => { try { return JSON.parse(localStorage.getItem('snow:' + k)) ?? fallback; } catch { return fallback; } };
 const save = (k, v) => { try { localStorage.setItem('snow:' + k, JSON.stringify(v)); } catch { /* private mode */ } };
 
-const BUFFALO = { name: 'Buffalo', region: 'New York, US', lat: 42.8865, lon: -78.8784 };
+// The app opens here. Reloading a tab keeps whichever place it was showing.
+const HOME = { name: 'Solon', region: 'Ohio, US', lat: 41.3898, lon: -81.4412 };
+const samePlace = (a, b) => a.lat === b.lat && a.lon === b.lon;
+const lastPlace = () => { try { return JSON.parse(sessionStorage.getItem('snow:place')); } catch { return null; } };
 const state = {
-  place: saved('place', BUFFALO), recents: saved('recents', []), unit: saved('unit', 'in'),
+  place: lastPlace() || HOME, recents: saved('recents', []), unit: saved('unit', 'in'),
   off: new Set(saved('off', [])), scope: saved('scope', 'local'),
   sum: 'day', mapModel: 'mix', day: 0, open: null,
   raw: null, ens: null, live: loadLakeTemps(), alerts: undefined, days: [], grid: null, load: 0, gridLoad: 0, timer: null,
@@ -63,11 +66,26 @@ function renderHero() {
   $('#hero').innerHTML = `
     <h1>${esc(state.place.name)} <span>${esc(state.place.region)}</span></h1>
     <div class="figures">
-      <div><b>${num(total)}</b><span>${state.unit}</span><p>snow in 15 days</p></div>
+      <div class="total"><b>${num(total)}</b><span>${state.unit}</span><p>of snow in the next 15 days</p></div>
       ${near ? `<div class="lakefig"><b>${num(lake)}</b><span>${state.unit}</span><p><i class="key lake"></i>of it in lake-effect setups</p></div>` : ''}
     </div>
     <p class="summary">${esc(text)}${near ? '' : ' Lake-effect tracking covers places downwind of the Great Lakes, so it’s off here.'}</p>
-    <p class="note">Updated ${new Date(state.raw.fetched).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</p>`;
+    <p class="updated">Updated ${new Date(state.raw.fetched).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}. The drift below shows the running total, before any melting.</p>`;
+  renderScene();
+}
+
+let sceneKey = '';
+function renderScene() {
+  const hourNow = new Date(Date.now() + state.raw.utc_offset_seconds * 1000).getUTCHours();
+  const days = state.days.map(d => ({ snow: d.snow ?? 0, lake: Math.min(d.lake, d.snow ?? 0), dir: d.setup.detail?.dir ?? null }));
+  const key = `${state.place.lat},${state.place.lon}`, data = JSON.stringify([key, hourNow, days]);
+  if (data !== Scene.data) Scene.set(days, hourNow, key !== sceneKey);
+  Scene.data = data; sceneKey = key;
+  $('#drift').innerHTML = state.days.map((d, i) => `
+    <button type="button" data-drift="${i}" class="${i === state.day ? 'sel' : ''}" aria-label="${fmtDate(d.date, { weekday: 'long', month: 'long', day: 'numeric' })}: ${d.snow == null ? 'no data' : amt(d.snow)}. Show details.">
+      ${toUnit(d.snow ?? 0) >= 0.1 ? `<b style="--h:${(Math.max(Scene.heightAt(i), Scene.heightAt(i + 1))).toFixed(0)}px">${num(d.snow)}</b>` : ''}
+      <span>${i ? `${fmtDate(d.date, { weekday: 'short' })}` : 'Now'}</span><small>${dateOf(d.date).getUTCDate()}</small>
+    </button>`).join('');
 }
 
 // NWS text is hard-wrapped at about 70 characters. Rejoin lines, keeping paragraphs and bullets.
@@ -186,7 +204,7 @@ function renderFoot() {
 
 function renderControls() {
   for (const k of ['unit', 'scope', 'sum']) document.querySelectorAll(`[data-${k}]`).forEach(b => b.setAttribute('aria-pressed', b.dataset[k] === state[k]));
-  $('#recents').innerHTML = state.recents.map((p, i) => `<button type="button" data-recent="${i}" ${p.lat === state.place.lat && p.lon === state.place.lon ? 'aria-current="true"' : ''}>${esc(p.name)}</button>`).join('');
+  $('#recents').innerHTML = state.recents.map((p, i) => `<button type="button" data-recent="${i}" ${samePlace(p, state.place) ? 'aria-current="true"' : ''}>${esc(p.name)}</button>`).join('');
   $('#mapmodel').innerHTML = `<option value="mix">Model mix</option>` + MODELS.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
   $('#mapmodel').value = state.mapModel;
   $('#ramp').innerHTML = ramp().map((c, i) => `<span><i style="background:${c}"></i>${BREAKS[state.unit][i]}${i === 7 ? '+ ' + state.unit : ''}</span>`).join('');
@@ -260,6 +278,7 @@ async function loadMap(maxAge) {
 function selectDay(d) {
   state.day = d;
   document.querySelectorAll('#days > li').forEach((li, i) => li.classList.toggle('sel', i === d));
+  document.querySelectorAll('#drift button').forEach((b, i) => b.classList.toggle('sel', i === d));
   renderModels(); renderMap();
 }
 function stop() { clearInterval(state.timer); state.timer = null; renderControls(); }
@@ -272,7 +291,7 @@ async function load(place, refresh = false) {
   if (!refresh) Object.assign(state, { place, ens: null, alerts: undefined, day: 0, open: null });
   $('#refresh').disabled = true;
   $('#status').textContent = refresh ? 'Refreshing…' : `Loading ${place.name}…`;
-  if (!refresh) $('#content').classList.add('loading');
+  if (!refresh) document.querySelectorAll('#content, #hero, #drift').forEach(x => x.classList.add('loading'));
   // These fill in as they arrive; the forecast works without them.
   const add = (promise, key, render) => promise.then(v => { if (token === state.load) { state[key] = v; if (state.raw) render(); } }).catch(() => {});
   let raw;
@@ -285,6 +304,7 @@ async function load(place, refresh = false) {
       return;
     }
     state.raw = null; $('#content').hidden = true;
+    $('#hero').innerHTML = $('#drift').innerHTML = ''; Scene.data = sceneKey = ''; Scene.set([], new Date().getHours());
     $('#status').innerHTML = `${esc(e.message)} <button type="button" class="link" id="retry">Retry</button>`;
     return;
   }
@@ -292,12 +312,13 @@ async function load(place, refresh = false) {
   if (refresh && raw.daily.time[0] !== state.raw.daily.time[0]) Object.assign(state, { day: 0, open: null }); // past midnight
   state.raw = raw;
   if (!refresh) state.grid = null;
-  state.recents = [place, ...state.recents.filter(p => p.lat !== place.lat || p.lon !== place.lon)].slice(0, 6);
-  save('place', place); save('recents', state.recents);
+  state.recents = [HOME, ...[place, ...state.recents.filter(p => !samePlace(p, place))].filter(p => !samePlace(p, HOME))].slice(0, 6);
+  try { sessionStorage.setItem('snow:place', JSON.stringify(place)); } catch { /* private mode */ }
+  save('recents', state.recents);
   $('#refresh').disabled = false;
   $('#status').textContent = '';
   $('#content').hidden = false;
-  $('#content').classList.remove('loading');
+  document.querySelectorAll('#content, #hero, #drift').forEach(x => x.classList.remove('loading'));
   document.title = `${place.name} snowfall forecast`;
   renderAll(); renderAlerts();
   // A map costs about 300 API calls, so a refresh reuses one less than 30 minutes old.
@@ -351,8 +372,13 @@ document.addEventListener('click', e => {
   if (!e.target.closest('#search')) showResults('');
   const b = e.target.closest('button');
   if (!b) return;
-  const { day, pick, unit, scope, sum, recent, found: f } = b.dataset;
-  if (day != null) {
+  const { drift, day, pick, unit, scope, sum, recent, found: f } = b.dataset;
+  if (drift != null) {
+    if (state.timer) stop();
+    state.open = state.day = +drift;
+    renderDays(); selectDay(+drift);
+    $(`[data-day="${drift}"]`).closest('li').scrollIntoView({ block: 'center', behavior: Scene.calm.matches ? 'auto' : 'smooth' });
+  } else if (day != null) {
     if (state.timer) stop();
     state.open = state.open === +day ? null : +day; state.day = +day;
     renderDays(); selectDay(+day);
@@ -376,5 +402,6 @@ document.addEventListener('visibilitychange', () => {
   fetchAlerts(state.place).then(v => { if (token === state.load) { state.alerts = v; renderAlerts(); } });
 });
 
+Scene.init();
 renderControls();
 load(state.place);

@@ -35,6 +35,8 @@ const SnowMap = {
     this.map.on('style.load', () => { this.ready = true; this.place(); });
     // Replacing the image mid-load aborts the old one; that isn't a fault.
     this.map.on('error', e => { if (!/abort/i.test(e.error?.message)) console.error(e.error); });
+    this.map.on('movestart', e => { if (e.originalEvent) this.moved = true; });
+    this.map.on('resize', () => { if (this.box && !this.moved) this.fit(); });
     this.map.on('mousemove', e => this.hover(e.lngLat));
     this.map.on('click', e => this.hover(e.lngLat));
     this.map.on('mouseout', () => this.tip.remove());
@@ -48,12 +50,14 @@ const SnowMap = {
     const g = this.grid = grid, old = JSON.stringify(this.box);
     this.box = { s: g.lat0, n: g.lat0 + g.dLat * (g.ny - 1), w: g.lon0, e: g.lon0 + g.dLon * (g.nx - 1) };
     this.map.resize();
-    if (JSON.stringify(this.box) !== old) this.map.fitBounds([[this.box.w, this.box.s], [this.box.e, this.box.n]], { animate: false });
+    if (JSON.stringify(this.box) !== old) { this.moved = false; this.fit(); }
     this.marker?.remove();
     const dot = document.createElement('div');
     dot.className = 'dot';
     this.marker = new maplibregl.Marker({ element: dot }).setLngLat([place.lon, place.lat]).addTo(this.map);
   },
+
+  fit() { this.map.fitBounds([[this.box.w, this.box.s], [this.box.e, this.box.n]], { animate: false }); },
 
   // Put the shaded image on the map, under borders and place names.
   place() {

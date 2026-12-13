@@ -13,9 +13,14 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23338ced' stroke-width='2.4' stroke-linecap='round'><path d='M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17'/></svg>">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css" integrity="sha256-eSrJl9z2rm9kPrTi3uRjDIXnBWUmvY+4X/6Dxn1sQbQ=" crossorigin="">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@200..800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="scene">
+<canvas id="sky" aria-hidden="true"></canvas>
 <header class="bar">
   <form id="search" role="search" autocomplete="off">
     <input id="q" type="search" placeholder="Search for a town" aria-label="Search for a town" aria-controls="results">
@@ -27,12 +32,14 @@
     <button type="button" data-unit="in">in</button><button type="button" data-unit="cm">cm</button>
   </div>
 </header>
-<nav id="recents" aria-label="Recent places"></nav>
+<nav id="recents" aria-label="Your places"></nav>
+<div id="status" role="status"></div>
+<section id="hero"></section>
+<div id="drift" role="group" aria-label="Snow by day"></div>
+</div>
 
 <main>
-  <div id="status" role="status"></div>
   <div id="content" hidden>
-    <section id="hero"></section>
     <div id="alerts"></div>
 
     <div class="split">
@@ -82,6 +89,7 @@
 <script src="js/data.js"></script>
 <script src="js/lake.js"></script>
 <script src="js/map.js"></script>
+<script src="js/scene.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,144 @@
+// The header landscape. It is drawn from the forecast, not decoration alone:
+// drift height is the running snowfall total, the teal layer is the lake-effect part,
+// flakes fall only over days with snow, and they lean with the wind.
+const Scene = {
+  days: [], flakes: [], grow: 1, frame: 0, visible: true,
+  calm: matchMedia('(prefers-reduced-motion: reduce)'),
+  SKIES: { // top, middle, horizon; dark enough throughout for white text
+    night: ['#071326', '#10294a', '#2b5078'],
+    dawn: ['#1b2650', '#54456f', '#a4606a'],
+    day: ['#12436f', '#25658f', '#4c88a8'],
+    dusk: ['#171f48', '#533c68', '#a65b55'],
+  },
+
+  init() {
+    this.box = $('#scene'); this.canvas = $('#sky'); this.ctx = this.canvas.getContext('2d');
+    new ResizeObserver(() => this.resize()).observe(this.box);
+    new IntersectionObserver(([e]) => { this.visible = e.isIntersecting; this.run(); }).observe(this.box);
+    document.addEventListener('visibilitychange', () => this.run());
+    this.calm.addEventListener('change', () => this.run());
+    this.setSky(new Date().getHours());
+    this.resize();
+  },
+
+  setSky(hour) {
+    const name = hour < 6 || hour >= 19 ? 'night' : hour < 9 ? 'dawn' : hour < 16 ? 'day' : 'dusk';
+    this.sky = this.SKIES[name];
+    this.box.style.background = `linear-gradient(${this.sky[0]}, ${this.sky[1]} 55%, ${this.sky[2]})`;
+    document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = this.sky[0]; });
+  },
+
+  // days: [{ snow, lake, dir }] in cm. animate: let the drift rise from nothing.
+  set(days, hour, animate) {
+    this.days = days;
+    this.setSky(hour);
+    let snow = 0, lake = 0;
+    this.sum = [[0, 0], ...days.map(d => [snow += d.snow, lake += d.lake])];
+    this.scale = Math.max(snow, 15); // a full-height drift is at least 15 cm, so light snow looks light
+    this.start = animate && !this.calm.matches ? performance.now() : 0;
+    this.grow = this.start ? 0 : 1;
+    this.seed(); this.run();
+  },
+
+  resize() {
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    this.W = this.box.clientWidth; this.H = this.box.clientHeight;
+    this.canvas.width = this.W * dpr; this.canvas.height = this.H * dpr;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const small = this.W < 660;
+    this.ledge = small ? 62 : 70;    // snow under the day labels
+    this.rise = small ? 96 : 140;    // height of a full drift
+    this.seed(); this.draw(); this.run(); // draw now: resizing a canvas clears it
+    if (this.sum && typeof renderScene === 'function' && state.raw && state.days.length) renderScene();
+  },
+
+  heightAt(day) { return this.sum ? this.sum[day][0] / this.scale * this.rise : 0; },
+
+  surface(x) {
+    if (!this.sum) return this.H - this.ledge;
+    const t = Math.max(0, Math.min(this.days.length - 0.001, x / this.W * this.days.length)), i = Math.floor(t), f = t - i;
+    const a = this.heightAt(i), b = this.heightAt(i + 1);
+    return this.H - this.ledge - (a + (b - a) * f * f * (3 - 2 * f)) * this.grow;
+  },
+
+  seed() {
+    const total = this.days.reduce((s, d) => s + d.snow, 0);
+    const n = total < 0.1 ? 0 : Math.round(Math.min(this.W / 4.5, 40 + total * 9));
+    this.flakes = Array.from({ length: n }, () => this.flake(true));
+    // Pines stand behind the drift and get buried as it deepens. Fixed pseudo-random layout.
+    const rnd = i => { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+    this.pines = Array.from({ length: Math.ceil(this.W / 46) }, (_, i) => ({
+      x: (i + rnd(i)) * 46, h: 44 + rnd(i + 50) * (this.rise * 0.6), w: 0.2 + rnd(i + 90) * 0.08,
+    }));
+  },
+
+  flake(anywhere) {
+    const total = this.days.reduce((s, d) => s + d.snow, 0);
+    let pick = Math.random() * total, i = 0;
+    while (i < this.days.length - 1 && (pick -= this.days[i].snow) > 0) i++;
+    const d = this.days[i], z = Math.random(), x = (i + Math.random()) / this.days.length * this.W;
+    const lean = d.dir == null ? 0.2 : -Math.sin(d.dir * Math.PI / 180) * 0.45;
+    const y = anywhere ? Math.random() * this.surface(x) : -8, v = 22 + z * 46;
+    // Start upwind, so the flake lands on its own day.
+    return { x: x - lean * (this.surface(x) - y), y, v, vx: v * lean, r: 0.8 + z * 1.9, a: 0.35 + z * 0.55,
+      lake: Math.random() < d.lake / (d.snow || 1), p: Math.random() * 6.3 };
+  },
+
+  run() {
+    cancelAnimationFrame(this.frame);
+    this.last = 0;
+    if (this.visible && !document.hidden) this.frame = requestAnimationFrame(t => this.tick(t));
+  },
+
+  tick(t) {
+    const dt = this.last ? Math.min(0.05, (t - this.last) / 1000) : 0;
+    this.last = t;
+    if (this.grow < 1) { const k = Math.max(0, Math.min(1, (t - this.start) / 1400)); this.grow = 1 - (1 - k) ** 3; }
+    if (!this.calm.matches) {
+      for (let i = 0; i < this.flakes.length; i++) {
+        const f = this.flakes[i];
+        f.y += f.v * dt; f.x += (f.vx + Math.sin(t / 900 + f.p) * 7) * dt;
+        if (f.y > this.surface(f.x)) this.flakes[i] = this.flake(false);
+      }
+    }
+    this.draw();
+    if (!this.calm.matches && (this.flakes.length || this.grow < 1)) this.frame = requestAnimationFrame(n => this.tick(n));
+  },
+
+  drift(k) { // k = 0: all snow, 1: lake-effect layer only
+    const c = this.ctx, n = Math.max(1, this.days.length), base = this.H - this.ledge;
+    const y = i => base - (this.sum ? this.sum[i][k] / this.scale * this.rise * this.grow : 0);
+    c.beginPath(); c.moveTo(0, this.H); c.lineTo(0, y(0));
+    for (let i = 0; i < n; i++) {
+      const x0 = i / n * this.W, x1 = (i + 1) / n * this.W, m = (x0 + x1) / 2;
+      c.bezierCurveTo(m, y(i), m, y(this.sum ? i + 1 : 0), x1, y(this.sum ? i + 1 : 0));
+    }
+    c.lineTo(this.W, this.H); c.closePath(); c.fill();
+  },
+
+  draw() {
+    const c = this.ctx, base = this.H - this.ledge;
+    c.clearRect(0, 0, this.W, this.H);
+    c.fillStyle = this.sky[0]; c.globalAlpha = 0.5;
+    for (const p of this.pines) {
+      c.beginPath();
+      for (let k = 0; k < 4; k++) {
+        const top = base - p.h + k * p.h * 0.2, half = p.h * p.w * (0.4 + k * 0.2), foot = top + p.h * 0.36;
+        c.moveTo(p.x, top); c.lineTo(p.x + half, foot); c.lineTo(p.x - half, foot); c.closePath();
+      }
+      c.rect(p.x - 1.5, base - p.h * 0.1, 3, p.h * 0.1 + 4);
+      c.fill();
+    }
+    for (const f of this.flakes) {
+      c.globalAlpha = f.a * Math.max(0.35, Math.min(1, f.y / base)); // fainter behind the text
+      c.fillStyle = f.lake ? '#9ff0dd' : '#ffffff';
+      c.beginPath(); c.arc(f.x, f.y, f.r, 0, 6.3); c.fill();
+    }
+    c.globalAlpha = 1;
+    const snow = c.createLinearGradient(0, base - this.rise, 0, this.H);
+    snow.addColorStop(0, '#ffffff'); snow.addColorStop(1, '#d3e2ef');
+    c.fillStyle = snow; this.drift(0);
+    if (this.sum?.at(-1)[1] > 0.1) { c.fillStyle = '#7fd8c5'; this.drift(1); }
+    c.fillStyle = '#e3edf5'; c.fillRect(0, base, this.W, this.ledge + 1);
+  },
+};
