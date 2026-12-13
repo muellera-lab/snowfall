@@ -97,12 +97,27 @@ function groundText() {
 }
 
 let sceneKey = '';
+// Snow on the ground at one hour, shown at that point on the drift.
+function showDriftTip(h) {
+  const n = state.pack?.depth.length;
+  if (!n || !enabled().size) return hideDriftTip();
+  h = Math.max(0, Math.min(n - 1, h));
+  const box = $('#drifttip'), text = box.querySelector('p'), x = (h + 0.5) / n * Scene.W;
+  const depth = num(state.pack.depth[h]);
+  text.innerHTML = `<strong>${depth === '0' ? 'No snow' : `${depth} ${state.unit}`} on the ground</strong>${fmtDate(state.days[Math.floor(h / 24)].date, { weekday: 'short', month: 'short', day: 'numeric' })}, ${hour(h % 24)}`;
+  box.hidden = false;
+  box.style.transform = `translate(${x}px, ${Scene.surface(x)}px)`;
+  const half = text.offsetWidth / 2; // keep the whole label on screen
+  text.style.left = `${Math.max(half + 6, Math.min(Scene.W - half - 6, x)) - x}px`;
+}
+function hideDriftTip() { $('#drifttip').hidden = true; }
 function renderScene() {
   const hourNow = new Date(Date.now() + state.raw.utc_offset_seconds * 1000).getUTCHours();
   const days = state.days.map(d => ({ snow: d.snow ?? 0, lake: Math.min(d.lake, d.snow ?? 0), dir: d.setup.detail?.dir ?? null }));
   const key = `${state.place.lat},${state.place.lon}`, data = JSON.stringify([key, hourNow, days, state.pack]);
   if (data !== Scene.data) Scene.set(days, state.pack, hourNow, key !== sceneKey);
   Scene.data = data; sceneKey = key;
+  hideDriftTip();
   $('#drift').innerHTML = state.days.map((d, i) => `
     <button type="button" data-drift="${i}" class="${i === state.day ? 'sel' : ''}" aria-label="${fmtDate(d.date, { weekday: 'long', month: 'long', day: 'numeric' })}: ${d.snow == null ? 'no data' : `${amt(d.snow)} of new snow, ${amt(d.ground.depth)} on the ground`}. Show details.">
       ${toUnit(d.snow ?? 0) >= 0.1 ? `<b style="--h:${Scene.lineAt(i).toFixed(0)}px">+${num(d.snow)}</b>` : ''}
@@ -340,7 +355,7 @@ async function load(place, refresh = false) {
       return;
     }
     state.raw = null; $('#content').hidden = true;
-    $('#hero').innerHTML = $('#drift').innerHTML = ''; Scene.data = sceneKey = ''; Scene.set([], null, new Date().getHours());
+    hideDriftTip(); $('#hero').innerHTML = $('#drift').innerHTML = ''; Scene.data = sceneKey = ''; Scene.set([], null, new Date().getHours());
     $('#status').innerHTML = `${esc(e.message)} <button type="button" class="link" id="retry">Retry</button>`;
     return;
   }
@@ -455,6 +470,14 @@ document.addEventListener('visibilitychange', () => {
   fetchAlerts(state.place).then(v => { if (token === state.load) { state.alerts = v; renderAlerts(); } });
 });
 
+for (const type of ['pointerdown', 'pointermove']) $('#drift').addEventListener(type, e => {
+  const r = $('#drift').getBoundingClientRect();
+  if (state.pack) showDriftTip(Math.floor((e.clientX - r.left) / r.width * state.pack.depth.length));
+});
+for (const type of ['pointerleave', 'pointercancel', 'focusout']) $('#drift').addEventListener(type, hideDriftTip);
+$('#drift').addEventListener('focusin', e => { // keyboard: the depth at the end of that day
+  if (e.target.matches(':focus-visible')) showDriftTip(+e.target.dataset.drift * 24 + 23);
+});
 Scene.init();
 renderControls();
 load(state.place);

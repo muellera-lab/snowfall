@@ -72,6 +72,11 @@ h1 span { font-weight: 300; }
 .driftkey { display: flex; flex-wrap: wrap; gap: 2px 20px; font-size: 15px; margin: 12px 0 0; }
 .key.ground { background: #fff; } .dash { display: inline-block; width: 22px; margin-right: 7px; border-top: 2px dashed #fff; vertical-align: 4px; }
 #drift { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); height: 250px; margin-top: auto; }
+#drift { touch-action: pan-y; } /* sliding sideways reads the drift instead of scrolling */
+#scene > #drifttip { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; }
+#drifttip i { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border: 3px solid #fff; border-radius: 50%; background: #0d2440; box-shadow: 0 1px 5px rgb(4 14 30 / .5); }
+#drifttip p { position: absolute; bottom: 14px; transform: translateX(-50%); margin: 0; padding: 7px 12px; border-radius: 8px; background: #0d2440; color: #fff; font-size: 14px; line-height: 1.35; text-align: center; white-space: nowrap; }
+#drifttip strong { display: block; font-size: 17px; }
 #drift button { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; padding: 0 0 13px; border: 0; background: none; color: #0d2440; line-height: 1.2; }
 #drift button:hover { background: linear-gradient(transparent, rgb(255 255 255 / .22)); }
 #drift .sel { background: linear-gradient(transparent 10%, rgb(255 255 255 / .34)); }
