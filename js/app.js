@@ -8,7 +8,7 @@ const state = {
   place: saved('place', BUFFALO), recents: saved('recents', []), unit: saved('unit', 'in'),
   off: new Set(saved('off', [])), scope: saved('scope', 'local'),
   sum: 'day', mapModel: 'mix', day: 0, open: null,
-  raw: null, ens: null, live: loadLakeTemps(), alerts: [], days: [], grid: null, load: 0, gridLoad: 0, timer: null,
+  raw: null, ens: null, live: loadLakeTemps(), alerts: undefined, days: [], grid: null, load: 0, gridLoad: 0, timer: null,
 };
 
 // ---------- formatting ----------
@@ -66,12 +66,29 @@ function renderHero() {
       <div><b>${num(total)}</b><span>${state.unit}</span><p>snow in 15 days</p></div>
       ${near ? `<div class="lakefig"><b>${num(lake)}</b><span>${state.unit}</span><p><i class="key lake"></i>of it in lake-effect setups</p></div>` : ''}
     </div>
-    <p class="summary">${esc(text)}${near ? '' : ' Lake-effect tracking covers places downwind of the Great Lakes, so it’s off here.'}</p>`;
+    <p class="summary">${esc(text)}${near ? '' : ' Lake-effect tracking covers places downwind of the Great Lakes, so it’s off here.'}</p>
+    <p class="note">Updated ${new Date(state.raw.fetched).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</p>`;
 }
 
+// NWS text is hard-wrapped at about 70 characters. Rejoin lines, keeping paragraphs and bullets.
+const unwrap = t => String(t ?? '').replace(/([^\n])\n(?=[^\n*\-•])/g, '$1 ').trim();
+
 function renderAlerts() {
-  $('#alerts').innerHTML = state.alerts.map(a => `
-    <details class="alert"><summary><b>${esc(a.event)}</b> ${esc(a.headline || '')}</summary><p>${esc(a.description)}</p></details>`).join('');
+  const box = $('#alerts'), country = (state.place.region || '').split(', ').pop();
+  const open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.id));
+  const when = iso => new Date(iso).toLocaleString('en-US', { timeZone: state.raw.timezone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  if (state.alerts === undefined) box.innerHTML = '<p class="note">Checking National Weather Service alerts…</p>';
+  else if (state.alerts === null) box.innerHTML = '<p class="alert">Couldn’t load National Weather Service alerts. Refresh to try again, or check <a href="https://www.weather.gov/">weather.gov</a>.</p>';
+  else if (!state.alerts.length) box.innerHTML = country === 'US' ? '<p class="note">No active National Weather Service alerts here.</p>'
+    : country ? '' : '<p class="note">No active National Weather Service alerts here. Alerts cover the US only.</p>';
+  else box.innerHTML = '<h2>Weather alerts</h2>' + state.alerts.map(a => `
+    <details class="alert" data-id="${esc(a.id)}" ${open.has(a.id) ? 'open' : ''}>
+      <summary><b>${esc(a.event)}</b> <span>${a.ends || a.expires ? `until ${esc(when(a.ends || a.expires))}` : ''}</span></summary>
+      ${a.headline ? `<p><b>${esc(a.headline)}</b></p>` : ''}
+      <p>${esc(unwrap(a.description))}</p>
+      ${a.instruction ? `<h3>What to do</h3><p>${esc(unwrap(a.instruction))}</p>` : ''}
+      <p class="src">${esc(a.senderName)} · ${esc(a.areaDesc)}</p>
+    </details>`).join('');
 }
 
 function renderDays() {
@@ -91,7 +108,7 @@ function renderDays() {
       <button type="button" class="day" data-day="${i}" aria-expanded="${open}">
         <span class="when"><b>${dayName(i, 'short')}</b><small>${fmtDate(d.date, { month: 'short', day: 'numeric' })}</small></span>
         ${icon(d)}
-        <span class="temps">${temp(d.hi)} <small>${temp(d.lo)}</small></span>
+        <span class="temps"><span><small>High</small> ${temp(d.hi)}</span><span><small>Low</small> ${temp(d.lo)}</span></span>
         <span class="track"><span class="barline">
           ${d.ens && d.ens.hi > 0.2 ? `<i class="rng" style="left:${pct(d.ens.lo)};width:${pct(d.ens.hi - d.ens.lo)}"></i>` : ''}
           ${d.snow > 0.1 ? `<i class="fill" style="width:${pct(d.snow)}"><i class="lakefill" style="width:${(lake / d.snow * 100).toFixed(1)}%"></i></i>` : ''}
@@ -180,7 +197,7 @@ function renderControls() {
 function renderAll() {
   if (!state.raw) return;
   state.days = analyse(state.raw, state.ens, state.live, state.place, enabled());
-  renderHero(); renderAlerts(); renderDays(); renderModels(); renderFoot(); renderControls(); renderMap();
+  renderHero(); renderDays(); renderModels(); renderFoot(); renderControls(); renderMap();
 }
 
 // ---------- map ----------
@@ -220,13 +237,13 @@ function renderMap() {
     : field.every(v => v == null || binOf(v, state.unit) < 0) ? 'No measurable snow in this area.' : 'Hover over or tap the map for amounts.';
 }
 
-async function loadMap() {
+async function loadMap(maxAge) {
   const token = ++state.gridLoad;
   if (!SnowMap.init()) { $('#mapnote').textContent = 'The map library didn’t load. Check your connection and reload.'; return; }
   $('#map').classList.add('loading');
   $('#mapnote').textContent = 'Loading map…';
   try {
-    const grid = await fetchGrid(state.place, state.scope, state.raw.timezone);
+    const grid = await fetchGrid(state.place, state.scope, state.raw.timezone, maxAge);
     if (token !== state.gridLoad) return;
     state.grid = grid;
     SnowMap.setGrid(grid, state.place);
@@ -248,33 +265,45 @@ function selectDay(d) {
 function stop() { clearInterval(state.timer); state.timer = null; renderControls(); }
 
 // ---------- loading ----------
-async function load(place) {
+// refresh: refetch the same place, keeping what's on screen until new data arrives.
+async function load(place, refresh = false) {
   const token = ++state.load;
   stop();
-  Object.assign(state, { place, ens: null, alerts: [], day: 0, open: null });
-  $('#status').textContent = `Loading ${place.name}…`;
-  $('#content').classList.add('loading');
+  if (!refresh) Object.assign(state, { place, ens: null, alerts: undefined, day: 0, open: null });
+  $('#refresh').disabled = true;
+  $('#status').textContent = refresh ? 'Refreshing…' : `Loading ${place.name}…`;
+  if (!refresh) $('#content').classList.add('loading');
+  // These fill in as they arrive; the forecast works without them.
+  const add = (promise, key, render) => promise.then(v => { if (token === state.load) { state[key] = v; if (state.raw) render(); } }).catch(() => {});
   let raw;
-  try { raw = await fetchPoint(place); } catch (e) {
+  try { raw = await fetchPoint(place, refresh ? 1 : undefined); } catch (e) {
     if (token !== state.load) return;
+    $('#refresh').disabled = false;
+    if (refresh) {
+      $('#status').textContent = `${e.message} Still showing the earlier forecast.`;
+      add(fetchAlerts(place), 'alerts', renderAlerts);
+      return;
+    }
     state.raw = null; $('#content').hidden = true;
     $('#status').innerHTML = `${esc(e.message)} <button type="button" class="link" id="retry">Retry</button>`;
     return;
   }
   if (token !== state.load) return;
-  state.raw = raw; state.grid = null;
+  if (refresh && raw.daily.time[0] !== state.raw.daily.time[0]) Object.assign(state, { day: 0, open: null }); // past midnight
+  state.raw = raw;
+  if (!refresh) state.grid = null;
   state.recents = [place, ...state.recents.filter(p => p.lat !== place.lat || p.lon !== place.lon)].slice(0, 6);
   save('place', place); save('recents', state.recents);
+  $('#refresh').disabled = false;
   $('#status').textContent = '';
   $('#content').hidden = false;
   $('#content').classList.remove('loading');
   document.title = `${place.name} snowfall forecast`;
-  renderAll();
-  loadMap();
-  // These fill in as they arrive; the forecast works without them.
-  const add = (promise, key) => promise.then(v => { if (token === state.load) { state[key] = v; renderAll(); } }).catch(() => {});
-  add(fetchEnsemble(place), 'ens');
-  add(fetchAlerts(place), 'alerts');
+  renderAll(); renderAlerts();
+  // A map costs about 300 API calls, so a refresh reuses one less than 30 minutes old.
+  loadMap(refresh ? 30 : undefined);
+  add(fetchEnsemble(place, refresh ? 10 : undefined), 'ens', renderAll);
+  add(fetchAlerts(place), 'alerts', renderAlerts);
 }
 
 // ---------- events ----------
@@ -334,13 +363,17 @@ document.addEventListener('click', e => {
   else if (sum) { state.sum = sum; renderControls(); renderMap(); }
   else if (recent != null) choose(state.recents[recent]);
   else if (f != null) choose(found[f]);
+  else if (b.id === 'refresh') load(state.place, state.raw != null);
   else if (b.id === 'retry') load(state.place);
   else if (b.id === 'retrymap') loadMap();
 });
 darkQuery.addEventListener('change', renderAll);
 // A home-screen app can stay open for days: refresh when it comes back with an old forecast.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && navigator.onLine && state.raw && Date.now() - state.raw.fetched > 3600000) load(state.place);
+  if (document.hidden || !navigator.onLine || !state.raw) return;
+  if (Date.now() - state.raw.fetched > 3600000) return load(state.place, true);
+  const token = state.load; // alerts can change quickly, so always recheck them
+  fetchAlerts(state.place).then(v => { if (token === state.load) { state.alerts = v; renderAlerts(); } });
 });
 
 renderControls();

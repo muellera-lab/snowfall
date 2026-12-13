@@ -31,7 +31,7 @@ p { margin: 8px 0; }
 #results button { width: 100%; text-align: left; padding: 9px 10px; border: 0; border-radius: 8px; background: none; }
 #results button:hover, #results button:focus-visible { background: var(--panel); }
 #results .none { padding: 9px 10px; color: var(--dim); }
-#locate, #play { height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--bg); white-space: nowrap; }
+#locate, #refresh, #play { height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--bg); white-space: nowrap; }
 .bar .seg { margin-left: auto; }
 .seg { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: 20px; padding: 2px; background: var(--bg); }
 .seg button { border: 0; background: none; min-height: 34px; padding: 0 13px; border-radius: 17px; font-size: 14px; white-space: nowrap; }
@@ -50,7 +50,7 @@ main { max-width: 1280px; margin: auto; padding: 16px 24px 48px; }
 .figures p { margin: 4px 0 0; color: var(--dim); }
 .summary { font-size: 19px; max-width: 44em; margin: 16px 0 28px; }
 .alert { background: var(--alert); color: var(--alert-ink); border-radius: 10px; padding: 12px 16px; margin-bottom: 12px; }
-.alert summary { cursor: pointer; } .alert p { white-space: pre-line; max-width: 70ch; }
+.alert summary { cursor: pointer; } .alert p { white-space: pre-line; max-width: 70ch; overflow-wrap: anywhere; }
 .key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--snow); }
 .key.lake { background: var(--lake); } .key.range { background: var(--range); }
 
@@ -60,14 +60,16 @@ main { max-width: 1280px; margin: auto; padding: 16px 24px 48px; }
 #days { list-style: none; margin: 0; padding: 0; }
 #days li { border-top: 1px solid var(--line); }
 #days li.open { background: var(--panel); border-radius: 12px; border-color: transparent; }
-.day { display: grid; grid-template-columns: 58px 28px 72px minmax(0, 1fr) 66px; gap: 12px; align-items: center; width: 100%; min-height: 60px; padding: 8px 10px; border: 0; background: none; text-align: left; border-radius: 12px; }
+.day { display: grid; grid-template-columns: 58px 28px 76px minmax(0, 1fr) 66px; gap: 12px; align-items: center; width: 100%; min-height: 60px; padding: 8px 10px; border: 0; background: none; text-align: left; border-radius: 12px; }
 .day:hover { background: var(--panel); }
 .sel .when b { color: var(--accent); }
 .when small, .track small { display: block; }
 .when b { font-weight: 600; display: block; }
 .icon { width: 28px; height: 28px; fill: none; stroke: var(--dim); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .temps { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.temps small { font-size: 16px; }
+.temps > span { display: flex; justify-content: space-between; gap: 6px; font-size: 15px; line-height: 1.35; }
+button:disabled { opacity: .5; cursor: default; }
+#alerts { margin-bottom: 28px; } #alerts h2 { margin-bottom: 10px; } .alert a, .alert .src { color: inherit; } .alert .src { font-size: 14px; }
 .barline { position: relative; display: block; height: 14px; border-radius: 7px; background: var(--panel); margin-top: 3px; }
 .open .barline, .day:hover .barline { background: var(--line); }
 .barline i { position: absolute; display: block; }
@@ -133,8 +135,10 @@ footer { margin-top: 40px; font-size: 14px; color: var(--dim); } footer p { max-
   main { padding: 12px 12px 40px; }
   .figures { gap: 28px; } .figures b { font-size: 48px; }
   .summary { font-size: 17px; }
-  .day { grid-template-columns: 50px 24px minmax(0, 1fr) 62px; gap: 8px; padding: 8px 4px; }
-  .temps { display: none; }
+  .day { grid-template-columns: 46px 22px 64px minmax(0, 1fr) 54px; gap: 7px; padding: 8px 4px; }
+  .temps > span { font-size: 14px; }
+  .amount { font-size: 20px; }
+  #locate, #refresh { padding: 0 12px; }
   .track small { white-space: normal; }
   .icon { width: 24px; height: 24px; }
 }

@@ -43,9 +43,9 @@ async function getJSON(url) {
 }
 
 // ---------- point forecast ----------
-async function fetchPoint(place) {
+async function fetchPoint(place, maxAge = 30) {
   const key = `point:${place.lat.toFixed(3)},${place.lon.toFixed(3)}`;
-  const cached = cacheGet(key, 30);
+  const cached = cacheGet(key, maxAge);
   if (cached) return cached;
   const ids = [...new Set(MODELS.flatMap(m => [m.id, m.upper]).filter(Boolean))];
   const base = `latitude=${place.lat}&longitude=${place.lon}&timezone=auto&forecast_days=16`;
@@ -59,9 +59,9 @@ async function fetchPoint(place) {
 }
 
 // All ensemble members' daily snowfall: members[day] = [cm, ...]
-async function fetchEnsemble(place) {
+async function fetchEnsemble(place, maxAge = 120) {
   const key = `ens:${place.lat.toFixed(3)},${place.lon.toFixed(3)}`;
-  const cached = cacheGet(key, 120);
+  const cached = cacheGet(key, maxAge);
   if (cached) return cached;
   const results = await Promise.allSettled(ENSEMBLES.map(m => getJSON(
     `https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${place.lat}&longitude=${place.lon}` +
@@ -81,13 +81,13 @@ async function fetchEnsemble(place) {
 // ---------- map grid ----------
 // One request returns every model for every grid cell, so switching model is instant.
 const GRID = { nx: 18, ny: 14 };
-async function fetchGrid(place, scope, timezone) {
+async function fetchGrid(place, scope, timezone, maxAge = 180) {
   const [dLat, dLon] = scope === 'region' ? [0.75, 1] : [0.3, 0.4];
   const snap = (v, d) => Math.round(v / d) * d;
   const lat0 = Math.max(-85, Math.min(85 - dLat * GRID.ny, snap(place.lat, dLat) - dLat * (GRID.ny - 1) / 2));
   const lon0 = snap(place.lon, dLon) - dLon * (GRID.nx - 1) / 2;
   const key = `grid:${lat0.toFixed(2)},${lon0.toFixed(2)},${scope},${timezone}`;
-  const cached = cacheGet(key, 180);
+  const cached = cacheGet(key, maxAge);
   if (cached) return cached;
   const lats = [], lons = [];
   for (let y = 0; y < GRID.ny; y++) for (let x = 0; x < GRID.nx; x++) {
@@ -114,11 +114,19 @@ function loadLakeTemps() {
 }
 
 // ---------- alerts and place search ----------
+// Returns a list of alerts, or null when the service couldn't be reached.
+// Points outside NWS coverage are refused with a 400 or 404, which means no alerts.
 async function fetchAlerts(place) {
   try {
-    const d = await getJSON(`https://api.weather.gov/alerts/active?point=${place.lat.toFixed(3)},${place.lon.toFixed(3)}`);
-    return d.features.map(f => f.properties).filter(p => /snow|winter|blizzard|ice|freez|squall/i.test(p.event));
-  } catch { return []; } // outside the US, or the service is down
+    const res = await fetch(`https://api.weather.gov/alerts/active?point=${place.lat.toFixed(3)},${place.lon.toFixed(3)}`,
+      { signal: AbortSignal.timeout(20000), cache: 'no-store' });
+    if (res.status === 400 || res.status === 404) return [];
+    if (!res.ok) return null;
+    const rank = ['Extreme', 'Severe', 'Moderate', 'Minor'];
+    const order = a => (rank.indexOf(a.severity) + 5) % 5;
+    return (await res.json()).features.map(f => f.properties)
+      .filter(a => a.status === 'Actual').sort((x, y) => order(x) - order(y));
+  } catch { return null; }
 }
 
 async function searchPlaces(q) {

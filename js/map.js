@@ -45,10 +45,10 @@ const SnowMap = {
   style: () => `https://tiles.openfreemap.org/styles/${darkQuery.matches ? 'dark' : 'positron'}`,
 
   setGrid(grid, place) {
-    const g = this.grid = grid;
+    const g = this.grid = grid, old = JSON.stringify(this.box);
     this.box = { s: g.lat0, n: g.lat0 + g.dLat * (g.ny - 1), w: g.lon0, e: g.lon0 + g.dLon * (g.nx - 1) };
     this.map.resize();
-    this.map.fitBounds([[this.box.w, this.box.s], [this.box.e, this.box.n]], { animate: false });
+    if (JSON.stringify(this.box) !== old) this.map.fitBounds([[this.box.w, this.box.s], [this.box.e, this.box.n]], { animate: false });
     this.marker?.remove();
     const dot = document.createElement('div');
     dot.className = 'dot';
