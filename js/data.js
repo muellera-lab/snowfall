@@ -1,0 +1,130 @@
+// Forecast data: Open-Meteo (models, ensembles, geocoding), NOAA GLERL (lake temps), NWS (alerts).
+// Snow amounts are kept in centimetres everywhere and converted only for display.
+const DAYS = 15;
+
+const MODELS = [
+  { id: 'ncep_nbm_conus', name: 'NBM', note: 'US blend, 2.5 km' },
+  { id: 'gfs_seamless', name: 'GFS + HRRR', note: 'US, 3–25 km', upper: 'gfs_seamless' },
+  { id: 'gem_seamless', name: 'GEM + HRDPS', note: 'Canada, 2.5–15 km', upper: 'gem_seamless' },
+  { id: 'ecmwf_ifs', name: 'ECMWF', note: 'Europe, 9 km', upper: 'ecmwf_ifs025' },
+  { id: 'ecmwf_aifs025_single', name: 'ECMWF AI', note: 'Europe, 25 km', upper: 'ecmwf_aifs025_single' },
+  { id: 'icon_seamless', name: 'ICON', note: 'Germany, 11 km', upper: 'icon_seamless' },
+];
+const ENSEMBLES = ['gfs_seamless', 'ecmwf_ifs025', 'gem_global'];
+
+// ---------- cache ----------
+const CACHE = 'snow:v1:';
+function cacheGet(key, maxMinutes) {
+  try {
+    const hit = JSON.parse(localStorage.getItem(CACHE + key));
+    if (hit && Date.now() - hit.t < maxMinutes * 60000) return hit.d;
+  } catch { /* unreadable cache is the same as no cache */ }
+  return null;
+}
+function cacheSet(key, d) {
+  const value = JSON.stringify({ t: Date.now(), d });
+  try { localStorage.setItem(CACHE + key, value); } catch {
+    // Storage full: drop our own cached data and try once more.
+    try {
+      Object.keys(localStorage).filter(k => k.startsWith(CACHE)).forEach(k => localStorage.removeItem(k));
+      localStorage.setItem(CACHE + key, value);
+    } catch { /* run uncached */ }
+  }
+}
+
+async function getJSON(url) {
+  let res;
+  try { res = await fetch(url, { signal: AbortSignal.timeout(45000) }); }
+  catch { throw new Error('Couldn’t reach the forecast service. Check your connection.'); }
+  const body = await res.json().catch(() => null);
+  if (res.status === 429) throw new Error('The free forecast service’s request limit was reached. Wait a minute and try again.');
+  if (!res.ok || !body || body.error) throw new Error((body && body.reason) || `Forecast service error (${res.status}).`);
+  return body;
+}
+
+// ---------- point forecast ----------
+async function fetchPoint(place) {
+  const key = `point:${place.lat.toFixed(3)},${place.lon.toFixed(3)}`;
+  const cached = cacheGet(key, 30);
+  if (cached) return cached;
+  const ids = [...new Set(MODELS.flatMap(m => [m.id, m.upper]).filter(Boolean))];
+  const base = `latitude=${place.lat}&longitude=${place.lon}&timezone=auto&forecast_days=16`;
+  const raw = await getJSON(`https://api.open-meteo.com/v1/forecast?${base}&models=${ids}` +
+    '&daily=snowfall_sum,temperature_2m_max,temperature_2m_min,weather_code' +
+    '&hourly=snowfall,temperature_850hPa,temperature_925hPa,wind_speed_850hPa,wind_direction_850hPa,' +
+    'wind_speed_925hPa,wind_direction_925hPa,wind_direction_700hPa');
+  raw.fetched = Date.now();
+  cacheSet(key, raw);
+  return raw;
+}
+
+// All ensemble members' daily snowfall: members[day] = [cm, ...]
+async function fetchEnsemble(place) {
+  const key = `ens:${place.lat.toFixed(3)},${place.lon.toFixed(3)}`;
+  const cached = cacheGet(key, 120);
+  if (cached) return cached;
+  const results = await Promise.allSettled(ENSEMBLES.map(m => getJSON(
+    `https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${place.lat}&longitude=${place.lon}` +
+    `&timezone=auto&forecast_days=16&daily=snowfall_sum&models=${m}`)));
+  const byDate = {};
+  for (const r of results) {
+    if (r.status !== 'fulfilled') continue;
+    const { time, ...series } = r.value.daily;
+    for (const values of Object.values(series)) {
+      values.forEach((v, i) => { if (v != null) (byDate[time[i]] ??= []).push(v); });
+    }
+  }
+  if (results.every(r => r.status === 'fulfilled')) cacheSet(key, byDate);
+  return byDate;
+}
+
+// ---------- map grid ----------
+// One request returns every model for every grid cell, so switching model is instant.
+const GRID = { nx: 18, ny: 14 };
+async function fetchGrid(place, scope, timezone) {
+  const [dLat, dLon] = scope === 'region' ? [0.75, 1] : [0.3, 0.4];
+  const snap = (v, d) => Math.round(v / d) * d;
+  const lat0 = Math.max(-85, Math.min(85 - dLat * GRID.ny, snap(place.lat, dLat) - dLat * (GRID.ny - 1) / 2));
+  const lon0 = snap(place.lon, dLon) - dLon * (GRID.nx - 1) / 2;
+  const key = `grid:${lat0.toFixed(2)},${lon0.toFixed(2)},${scope},${timezone}`;
+  const cached = cacheGet(key, 180);
+  if (cached) return cached;
+  const lats = [], lons = [];
+  for (let y = 0; y < GRID.ny; y++) for (let x = 0; x < GRID.nx; x++) {
+    lats.push((lat0 + y * dLat).toFixed(2));
+    lons.push(((lon0 + x * dLon + 540) % 360 - 180).toFixed(2));
+  }
+  const cells = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}` +
+    `&daily=snowfall_sum&forecast_days=16&timezone=${encodeURIComponent(timezone)}&models=${MODELS.map(m => m.id)}`);
+  const grid = { lat0, lon0, dLat, dLon, ...GRID, time: cells[0].daily.time, models: {} };
+  for (const m of MODELS) {
+    grid.models[m.id] = grid.time.map((_, d) => cells.map(c => c.daily[`snowfall_sum_${m.id}`]?.[d] ?? null));
+  }
+  cacheSet(key, grid);
+  return grid;
+}
+
+// ---------- lake temperatures ----------
+// js/lake-temps.js is refreshed by serve.py. An old file is ignored in favour of seasonal averages.
+function loadLakeTemps() {
+  if (typeof LAKE_TEMPS === 'undefined') return null;
+  const temps = LAKE_TEMPS.csv.split(',').map(t => t === '' ? null : +t);
+  const ageDays = (Date.now() - Date.parse(LAKE_TEMPS.date)) / 86400000;
+  return temps.length === LAKE_GRID.nlat * LAKE_GRID.nlon && ageDays < 14 ? { date: LAKE_TEMPS.date, temps } : null;
+}
+
+// ---------- alerts and place search ----------
+async function fetchAlerts(place) {
+  try {
+    const d = await getJSON(`https://api.weather.gov/alerts/active?point=${place.lat.toFixed(3)},${place.lon.toFixed(3)}`);
+    return d.features.map(f => f.properties).filter(p => /snow|winter|blizzard|ice|freez|squall/i.test(p.event));
+  } catch { return []; } // outside the US, or the service is down
+}
+
+async function searchPlaces(q) {
+  const d = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?count=6&name=${encodeURIComponent(q)}`);
+  return (d.results || []).map(r => ({
+    name: r.name, region: [r.admin1, r.country_code].filter(Boolean).join(', '),
+    lat: +r.latitude.toFixed(4), lon: +r.longitude.toFixed(4),
+  }));
+}
