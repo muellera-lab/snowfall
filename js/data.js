@@ -43,11 +43,14 @@ async function getJSON(url) {
   return body;
 }
 
+// Today's date (YYYY-MM-DD) in a time zone. A forecast saved before midnight starts on the wrong day.
+const todayIn = timeZone => new Date().toLocaleDateString('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+
 // ---------- point forecast ----------
 async function fetchPoint(place, maxAge = 30) {
   const key = `point:${place.lat.toFixed(3)},${place.lon.toFixed(3)}`;
   const cached = cacheGet(key, maxAge);
-  if (cached) return cached;
+  if (cached && cached.daily.time[0] === todayIn(cached.timezone)) return cached;
   const ids = [...new Set(MODELS.flatMap(m => [m.id, m.upper]).filter(Boolean))];
   const base = `latitude=${place.lat}&longitude=${place.lon}&timezone=auto&forecast_days=16`;
   const raw = await getJSON(`https://api.open-meteo.com/v1/forecast?${base}&models=${ids}` +
@@ -101,7 +104,7 @@ async function fetchGrid(place, scope, timezone, maxAge = 180) {
   const lon0 = snap(place.lon, dLon) - dLon * (GRID.nx - 1) / 2;
   const key = `grid:${lat0.toFixed(2)},${lon0.toFixed(2)},${scope},${timezone}`;
   const cached = cacheGet(key, maxAge);
-  if (cached) return cached;
+  if (cached && cached.time[0] === todayIn(timezone)) return cached;
   const lats = [], lons = [];
   for (let y = 0; y < GRID.ny; y++) for (let x = 0; x < GRID.nx; x++) {
     lats.push((lat0 + y * dLat).toFixed(2));

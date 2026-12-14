@@ -79,7 +79,7 @@ function renderHero() {
     <p class="summary">${esc(text)}${near ? '' : ' Lake-effect tracking covers places downwind of the Great Lakes, so it’s off here.'}</p>
     ${ground ? `<p class="summary">${ground}</p>` : ''}
     <p class="driftkey"><span><i class="key ground"></i>On the ground (estimate)</span><span><i class="dash"></i>All the snow that falls</span></p>
-    <p class="updated">Updated ${new Date(state.raw.fetched).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</p>`;
+    <p class="updated">Updated ${new Date(state.raw.fetched).toLocaleString('en-US', { ...(new Date(state.raw.fetched).toDateString() === new Date().toDateString() ? {} : { month: 'short', day: 'numeric' }), hour: 'numeric', minute: '2-digit' })}</p>`;
   renderScene();
 }
 
@@ -461,14 +461,22 @@ document.addEventListener('click', e => {
   else if (b.id === 'retrymap') loadMap();
 });
 darkQuery.addEventListener('change', renderAll);
-// A home-screen app can stay open for days: refresh when it comes back with an old forecast.
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden || !navigator.onLine || !state.raw) return;
-  if (Date.now() - state.raw.fetched > 3600000) return load(state.place, true);
+// A home-screen app can stay open for days, so check the forecast whenever the page comes back,
+// the connection returns, or midnight passes with the page on screen.
+const dayChanged = () => state.raw.daily.time[0] !== todayIn(state.raw.timezone);
+const busy = () => $('#refresh').disabled; // a forecast is already on its way
+function wake() {
+  if (document.hidden || busy()) return;
+  if (!state.raw) return load(state.place);
+  if (dayChanged() || Date.now() - state.raw.fetched > 3600000) return load(state.place, true);
   const token = state.load; // alerts and temperature change quickly, so always recheck them
   fetchNow(state.place).then(v => { if (token === state.load) { state.now = v; renderAll(); } }).catch(() => {});
   fetchAlerts(state.place).then(v => { if (token === state.load) { state.alerts = v; renderAlerts(); } });
-});
+}
+document.addEventListener('visibilitychange', wake);
+window.addEventListener('online', wake);
+window.addEventListener('pageshow', e => { if (e.persisted) wake(); }); // restored by the back button
+setInterval(() => { if (!document.hidden && !busy() && state.raw && dayChanged()) load(state.place, true); }, 60000);
 
 for (const type of ['pointerdown', 'pointermove']) $('#drift').addEventListener(type, e => {
   const r = $('#drift').getBoundingClientRect();
