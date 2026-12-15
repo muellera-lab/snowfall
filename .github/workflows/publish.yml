@@ -16,10 +16,10 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.pages.outputs.base_url }}/
     steps:
       - uses: actions/checkout@v7
       - id: pages
@@ -30,12 +30,24 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+      # Publishing sometimes fails for a moment on GitHub's side, so try up to three times.
       - id: deploy
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: retry
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.retry.outcome == 'failure'
+        run: sleep 90
+      - if: steps.retry.outcome == 'failure'
         uses: actions/deploy-pages@v5
       # GitHub Pages has reported success while serving empty files, so compare what is really online.
       - name: Check the live page
         env:
-          PAGE: ${{ steps.deploy.outputs.page_url }}
+          PAGE: ${{ steps.pages.outputs.base_url }}/
         run: |
           for try in $(seq 20); do
             curl -s "$PAGE" -o plain.html || true
