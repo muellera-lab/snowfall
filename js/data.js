@@ -77,7 +77,7 @@ async function fetchNow(place, maxAge = 10) {
 
 // All ensemble members' daily snowfall: members[day] = [cm, ...]
 async function fetchEnsemble(place, maxAge = 120) {
-  const key = `ens2:${place.lat.toFixed(3)},${place.lon.toFixed(3)}`;
+  const key = `ens3:${place.lat.toFixed(3)},${place.lon.toFixed(3)}`;
   const cached = cacheGet(key, maxAge);
   if (cached) return cached;
   const now = new Date(), xmas = now.getMonth() === 11 && now.getDate() >= 9 && now.getDate() <= 25; // Christmas is in range
@@ -88,9 +88,9 @@ async function fetchEnsemble(place, maxAge = 120) {
   for (const r of results) {
     if (r.status !== 'fulfilled') continue;
     const { time: hours = [], ...depths } = r.value.hourly ?? {};
-    for (const day of ['24', '25']) {
-      const i = hours.findIndex(t => t.endsWith(`-12-${day}T07:00`));
-      if (i >= 0) (byDate[`depth ${hours[i].slice(0, 10)}`] ??= []).push(...Object.values(depths).map(v => v[i]).filter(v => v != null).map(v => v * 100));
+    for (const date of new Set(hours.map(t => t.slice(0, 10)).filter(t => HOLIDAYS[t.slice(5)]))) {
+      const at = Math.round(holidaySun(date, place, r.value.utc_offset_seconds)), i = hours.indexOf(`${date}T${String(at).padStart(2, '0')}:00`);
+      if (i >= 0) (byDate[`depth ${date}`] ??= []).push(...Object.values(depths).map(v => v[i]).filter(v => v != null).map(v => v * 100));
     }
     const { time, ...series } = r.value.daily;
     for (const values of Object.values(series)) {

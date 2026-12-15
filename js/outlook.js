@@ -36,14 +36,29 @@ function snowDay(days, i, place, alerts, raw, evening = 0) {
 }
 
 // ---------- white Christmas ----------
-// White means at least 1 inch on the ground at 7 AM, the hour US records use.
+// White means at least 1 inch on the ground: at sunset on Christmas Eve, at sunrise on Christmas Day.
 const WHITE = 2.54;
 const HOLIDAYS = { '12-24': 'Christmas Eve', '12-25': 'Christmas Day' };
-function whiteChristmas(days, pack, ensemble) {
+
+// Local clock time, in hours, of that sunset or sunrise. Standard solar formulas, good to a few minutes.
+function holidaySun(date, place, offsetSeconds) {
+  const rad = Math.PI / 180, day = (Date.parse(date + 'T12:00Z') - Date.UTC(+date.slice(0, 4), 0, 0)) / 86400000;
+  const b = 2 * Math.PI * (day - 81) / 364;
+  const equation = 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b); // minutes
+  const tilt = -23.44 * Math.cos(2 * Math.PI * (day + 10) / 365) * rad, lat = place.lat * rad;
+  const cos = (Math.sin(-0.833 * rad) - Math.sin(lat) * Math.sin(tilt)) / (Math.cos(lat) * Math.cos(tilt));
+  const half = Math.acos(Math.max(-1, Math.min(1, cos))) / rad / 15; // the far north has no sunrise: use noon
+  const noon = 12 - place.lon / 15 - equation / 60 + offsetSeconds / 3600;
+  return Math.max(0, Math.min(23, date.endsWith('12-24') ? noon + half : noon - half));
+}
+
+function whiteChristmas(days, pack, ensemble, place, offsetSeconds) {
   return days.flatMap((d, i) => {
     const name = HOLIDAYS[d.date.slice(5)], runs = ensemble?.[`depth ${d.date}`] ?? [];
-    return name ? [{ name, date: d.date, i, depth: pack.depth[i * 24 + 7], runs: runs.length,
-      chance: runs.length >= 20 ? runs.filter(v => v >= WHITE).length / runs.length : null }] : [];
+    if (!name) return [];
+    const sun = holidaySun(d.date, place, offsetSeconds);
+    return [{ name, i, sun, eve: d.date.endsWith('24'), depth: pack.depth[i * 24 + Math.round(sun)], runs: runs.length,
+      chance: runs.length >= 20 ? runs.filter(v => v >= WHITE).length / runs.length : null }];
   });
 }
 

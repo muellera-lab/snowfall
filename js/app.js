@@ -154,7 +154,8 @@ function renderAlerts() {
 const percent = p => p < 0.05 ? '<5%' : p > 0.95 ? '>95%' : `${Math.round(p * 20) * 5}%`;
 function renderOutlook() {
   const cards = [], country = (state.place.region || '').split(', ').pop();
-  const entry = (name, value, small) => `<div><dt>${name}</dt><dd>${value}</dd><small>${small}</small></div>`;
+  const clock = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'AM' : 'PM'}`; };
+  const entry = (name, value, small, cls = '') => `<div class="${cls}"><dt>${name}</dt><dd>${value}</dd><small>${small}</small></div>`;
   if (enabled().size && (country === 'US' || country === 'CA')) {
     const hourNow = new Date(Date.now() + state.raw.utc_offset_seconds * 1000).getUTCHours(), first = hourNow < 7 ? 0 : 1;
     const days = [first, first + 1].map(i => {
@@ -168,12 +169,12 @@ function renderOutlook() {
     });
     cards.push(`<section class="card"><h2>Snow day chance</h2><dl>${days.join('')}</dl><p class="note">A rough guess from snow before the school run, cold and NWS alerts. Your district decides.</p></section>`);
   }
-  const white = enabled().size ? whiteChristmas(state.days, state.pack, state.ens) : [];
+  const white = enabled().size ? whiteChristmas(state.days, state.pack, state.ens, state.place, state.raw.utc_offset_seconds) : [];
   if (white.length) {
     const far = white[0].i > 5 ? ' This far out it will change a lot.' : '';
     cards.push(`<section class="card xmas"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.2 2.6 2.8.3-2.100 1.900.6 2.8-2.5-1.4-2.5 1.4.6-2.8-2.100-1.900 2.8-.3z" fill="#e0a100"/><path d="M12 7l4.5 6h-2.5l4 5H6l4-5H7.5z" fill="#1d8a57"/><path d="M10.8 18h2.4v4h-2.4z" fill="#8a5a3b"/></svg>White Christmas chance</h2><dl>${white.map(w =>
-      entry(w.name, w.chance == null ? '–' : percent(w.chance), `About ${amt(w.depth)} on the ground in this app’s estimate`)).join('')}</dl>
-      <p class="note">${white[0].runs ? `Share of ${white[0].runs} ensemble runs` : 'Share of ensemble runs'} with at least ${state.unit === 'in' ? '1 in' : '2.5 cm'} on the ground at 7 AM. This app’s estimate uses fewer, more detailed models, so the two can disagree.${far}</p></section>`);
+      entry(w.name, w.chance == null ? '–' : percent(w.chance), `At ${w.eve ? 'sunset' : 'sunrise'}, ${clock(w.sun)}. This app’s estimate: ${amt(w.depth)} on the ground`, w.eve ? 'eve' : '')).join('')}</dl>
+      <p class="note">${white[0].runs ? `Share of ${white[0].runs} ensemble runs` : 'Share of ensemble runs'} with at least ${state.unit === 'in' ? '1 in' : '2.5 cm'} on the ground at that time. This app’s estimate uses fewer, more detailed models, so the two can disagree.${far}</p></section>`);
   }
   $('#outlook').innerHTML = cards.join('');
   $('#outlook').hidden = !cards.length;

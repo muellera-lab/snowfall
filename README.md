@@ -29,7 +29,7 @@ On the phone, open the site and choose **Add to Home Screen**.
 
 **National Weather Service** (`js/nws.js`) snowfall comes from the local office's forecast grid, in blocks of up to 6 hours spread evenly over the hours, about a week ahead. During a winter advisory, watch or warning it replaces the mix on every day the alert touches; otherwise it is shown for comparison. Unticking it in the model table turns that off. The map always shows the models.
 
-**Snow day chance** is a rule of thumb that has not been fitted to real closings; its settings are at the top of `js/outlook.js`. **White Christmas chance** is the share of ensemble runs with at least 1 inch on the ground at 7 AM on December 24 and 25. It appears once those days are in range.
+**Snow day chance** is a rule of thumb that has not been fitted to real closings; its settings are at the top of `js/outlook.js`. **White Christmas chance** is the share of ensemble runs with at least 1 inch on the ground at sunset on December 24 and at sunrise on December 25. It appears once those days are in range.
 
 **Lake-effect part** is snow falling in hours when the lake is at least 13 °C warmer than the air at 850 hPa, the wind has crossed at least 60 km of open water, it turns no more than 60° with height, and the place is within 160 km of the shore. Thresholds are at the top of `js/lake.js`. The None/Low/Moderate/High potential is this app's own index, not an official product.
 

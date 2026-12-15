@@ -97,7 +97,7 @@ main { max-width: 1280px; margin: auto; padding: 32px 24px 48px; }
 .card { background: var(--panel); border-radius: 14px; padding: 16px 18px; }
 .card h2 { display: flex; align-items: center; gap: 8px; font-size: 20px; } .card h2 svg { width: 26px; height: 26px; flex: none; }
 .card dl { grid-template-columns: 1fr 1fr; } .card dt { font-size: 15px; } .card dd { font-size: 32px; font-weight: 300; line-height: 1.2; }
-.card small { display: block; } .card .note { margin: 0; }
+.card small { display: block; } .card .eve dt { font-weight: 700; color: var(--ink); } .card .eve dd { font-weight: 700; } .card .note { margin: 0; }
 .votes dl { display: block; max-width: 520px; margin: 8px 0 16px; }
 .votes dl div { display: grid; grid-template-columns: 96px 1fr 44px; gap: 10px; align-items: center; min-height: 26px; }
 .votes dt { font-size: 14px; } .votes dd { font-size: 15px; text-align: right; font-variant-numeric: tabular-nums; }
