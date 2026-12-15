@@ -1,11 +1,14 @@
 // Two just-for-fun outlooks: snow days and white holidays. Both are this app's own estimates.
 
 // ---------- snow days ----------
-// A rule of thumb, not fitted to real closings. Snow that falls from the evening before until the
-// school run counts most. Snowier, more northerly places are assumed to need more of it.
+// A rule of thumb, not fitted to real closings. It takes snow on the ground plus a big overnight
+// total or heavy snow during the 6 to 8 AM bus run, or else bitter cold. Snowier, more northerly
+// places are assumed to need more snow.
 const SNOWDAY = {
-  inches: lat => Math.max(1, Math.min(8, 5 + (lat - 41.4) * 0.6)), // weighted snow for an even chance
-  chill: lat => -20 + Math.max(0, 41.4 - lat) * 3,                  // °F wind chill for an even chance
+  inches: lat => Math.max(1, Math.min(8, 5 + (lat - 41.4) * 0.6)), // weighted overnight snow for an even chance
+  rate: 0.75,    // inches an hour from 6 to 8 AM for an even chance, where 5 inches overnight is even
+  ground: 1,     // inches lying at 8 AM for snow to count in full, on the same scale
+  chill: -20,    // °F wind chill that makes a cold day likely
   alerts: [[/^Blizzard Warning/, 0.8], [/^Ice Storm Warning/, 0.75], [/^(Winter Storm|Lake Effect Snow|Heavy Snow) Warning/, 0.5],
     [/^(Winter Storm|Blizzard|Lake Effect Snow) Watch/, 0.2], [/^(Winter Weather|Lake Effect Snow) Advisory/, 0.15]], // at least this chance
 };
@@ -17,7 +20,7 @@ function windChill(tempC, windKmh) { // °F, US National Weather Service formula
 }
 
 // i: day index. evening: cm that fell 6 PM to midnight yesterday, needed when i is today.
-function snowDay(days, i, place, alerts, raw, evening = 0) {
+function snowDay(days, i, place, alerts, raw, pack, enabled, evening = 0) {
   const d = days[i], weekday = new Date(d.date + 'T12:00Z').getUTCDay(), md = d.date.slice(5);
   if (weekday === 0 || weekday === 6) return { off: 'Weekend' };
   if (md >= '12-24' || md <= '01-01') return { off: 'Winter break for most schools' };
@@ -26,14 +29,27 @@ function snowDay(days, i, place, alerts, raw, evening = 0) {
   const before = i ? sum(days[i - 1], 18, 24) : evening;
   const overnight = before + sum(d, 0, 9);
   const weighted = before + sum(d, 0, 4) + sum(d, 4, 9) * 1.4 + sum(d, 9, 15) * 0.3; // the school run counts extra
-  const need = SNOWDAY.inches(place.lat) * 2.54;
-  const snow = odds((weighted - need) / (need * 0.25));
-  const at7 = d.perHour[7], chill = at7.temp == null ? null : windChill(at7.temp, at7.wind ?? 0);
-  const cold = chill == null ? 0 : odds((SNOWDAY.chill(place.lat) - chill) / 4);
+  const need = SNOWDAY.inches(place.lat) * 2.54, scale = Math.min(1, SNOWDAY.inches(place.lat) / 5);
+  const total = odds((weighted - need) / (need * 0.25));
+
+  // Snow rate on the bus run, cm an hour. Each model votes, so one showing a burst still counts.
+  // Model hours are labelled by when they end, NWS hours by when they start.
+  const even = SNOWDAY.rate * 2.54 * scale, heavy = v => odds((v - even) / (even * 0.2));
+  const rates = Object.entries(d.models).filter(([id]) => enabled.has(id)).map(([, m]) => m.hourly.slice(7, 9))
+    .filter(v => v.every(x => x != null)).map(v => (v[0] + v[1]) / 2);
+  const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+  const official = d.lead ? (d.perHour[6].snow + d.perHour[7].snow) / 2 : 0;
+  const rate = Math.max(mean(rates), official), burst = Math.max(mean(rates.map(heavy)), heavy(official));
+
+  const ground = pack.depth[i * 24 + 8], lying = Math.min(1, ground / (SNOWDAY.ground * 2.54 * scale));
+  const chills = d.perHour.slice(6, 9).filter(h => h.temp != null).map(h => windChill(h.temp, h.wind ?? 0));
+  const chill = chills.length ? Math.min(...chills) : null;
+  const cold = chill == null ? 0 : odds((SNOWDAY.chill + 3 - chill) / 1.5); // about 90% at -20, 20% at -15
   const at = Date.parse(d.date + 'T06:00Z') - raw.utc_offset_seconds * 1000;
   const live = alerts.filter(a => Date.parse(a.onset || a.effective) <= at + 2 * 3600000 && Date.parse(a.ends || a.expires) >= at);
-  const [floor, alert] = live.map(a => [SNOWDAY.alerts.find(([re]) => re.test(a.event))?.[1] ?? 0, a.event]).sort((a, b) => b[0] - a[0])[0] ?? [0];
-  return { chance: Math.min(0.95, Math.max(floor, 1 - (1 - snow) * (1 - cold))), overnight, chill, alert: floor ? alert : null, led: !!(d.lead || (i && days[i - 1].lead)) };
+  // Alerts need snow on the ground too, except for ice.
+  const [floor, alert] = live.map(a => [(SNOWDAY.alerts.find(([re]) => re.test(a.event))?.[1] ?? 0) * (/^Ice/.test(a.event) ? 1 : lying), a.event]).sort((a, b) => b[0] - a[0])[0] ?? [0];
+  return { chance: Math.min(0.95, Math.max(floor, 1 - (1 - total * lying) * (1 - burst * lying) * (1 - cold))), overnight, rate, ground, chill, alert: floor >= 0.05 ? alert : null, led: !!(d.lead || (i && days[i - 1].lead)) };
 }
 
 // ---------- white holidays ----------

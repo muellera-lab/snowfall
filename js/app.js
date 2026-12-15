@@ -159,15 +159,17 @@ function renderOutlook() {
   if (enabled().size && (country === 'US' || country === 'CA')) {
     const hourNow = new Date(Date.now() + state.raw.utc_offset_seconds * 1000).getUTCHours(), first = hourNow < 7 ? 0 : 1;
     const days = [first, first + 1].map(i => {
-      const s = snowDay(state.days, i, state.place, state.knownAlerts, state.raw, state.now?.evening);
+      const s = snowDay(state.days, i, state.place, state.knownAlerts, state.raw, state.pack, enabled(), state.now?.evening);
       const name = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : fmtDate(state.days[i].date, { weekday: 'long' });
       if (s.off) return entry(name, 'No school', s.off);
       const why = [`${amt(s.overnight)} overnight${s.led && s.overnight > 0.1 ? ' (NWS)' : ''}`];
-      if (s.chill != null && s.chill < 10) why.push(`wind chill ${tempUnit((s.chill - 32) / 1.8)} at 7 AM`);
+      if (s.rate >= 0.127) why.push(`${amt(s.rate)} an hour at 6–8 AM`);
+      why.push(s.ground >= 0.127 ? `${amt(s.ground)} on the ground` : 'bare ground');
+      if (s.chill != null && s.chill <= 0) why.push(`wind chill ${tempUnit((s.chill - 32) / 1.8)}`);
       if (s.alert) why.push(esc(s.alert));
       return entry(name, percent(s.chance), why.join(', '));
     });
-    cards.push(`<section class="card"><h2>Snow day chance</h2><dl>${days.join('')}</dl><p class="note">A rough guess from snow before the school run, cold and NWS alerts. Your district decides.</p></section>`);
+    cards.push(`<section class="card"><h2>Snow day chance</h2><dl>${days.join('')}</dl><p class="note">It takes snow on the ground plus a big overnight total or heavy snow during the 6–8 AM bus run, or a wind chill near ${tempUnit((SNOWDAY.chill - 32) / 1.8)}. A rough guess: your district decides.</p></section>`);
   }
   const white = enabled().size ? whiteHolidays(state.days, state.pack, state.ens, state.white, state.place, state.raw.timezone) : [];
   if (white.length) {
@@ -298,7 +300,7 @@ function renderModels() {
 function renderFoot() {
   const t = new Date(state.raw.fetched).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   $('#foot').innerHTML = `
-    <p>Snow day chances are a rule of thumb, not fitted to real school closings. They weigh snow from 6 PM to the school run, wind chill, NWS alerts and how far north a place is, and don’t know school calendars.
+    <p>Snow day chances are a rule of thumb, not fitted to real school closings. They weigh overnight snow from 6 PM, the snow rate during the 6–8 AM bus run, snow on the ground, wind chill, NWS alerts and how far north a place is. NWS amounts come in 6-hour blocks that hide short bursts, so the models’ hourly rates count too. They don’t know school calendars, apart from weekends and the main holidays.
     Model agreement compares the spread between the ticked models with their average.</p>
     <p>Likely range is the middle 80% of GFS, ECMWF and GEM ensemble runs. It can sit below the mix because those runs are coarser and miss narrow lake bands.
     The lake-effect part is snow that falls while the wind, fetch and temperature contrast favour lake effect; it can include some ordinary storm snow.
