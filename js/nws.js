@@ -4,7 +4,7 @@
 const WINTER_ALERT = /^(Winter Storm|Winter Weather|Blizzard|Lake Effect Snow|Heavy Snow|Ice Storm)\b/;
 const HOUR = 3600000;
 
-// { hours: { hour since 1970: cm } }, or null outside NWS coverage. Throws if it can't be reached.
+// { hours: { hour since 1970: cm }, near: 'near Solon, OH, US' }, or null outside NWS coverage. Throws if it can't be reached.
 async function fetchNws(place, maxAge = 30) {
   const at = `${place.lat.toFixed(3)},${place.lon.toFixed(3)}`, key = `nws:${at}`;
   const cached = cacheGet(key, maxAge);
@@ -15,14 +15,15 @@ async function fetchNws(place, maxAge = 30) {
     if (!res.ok) throw new Error(`NWS error ${res.status}`);
     return (await res.json()).properties;
   };
-  let grid = cacheGet(`nwsgrid:${at}`, 1440);
+  let grid = cacheGet(`nwsgrid2:${at}`, 1440);
   if (!grid) {
-    grid = (await get(`https://api.weather.gov/points/${at}`))?.forecastGridData;
+    const point = await get(`https://api.weather.gov/points/${at}`), town = point?.relativeLocation?.properties;
+    grid = point?.forecastGridData && { url: point.forecastGridData, near: town ? `near ${town.city}, ${town.state}, US` : '' };
     if (!grid) { cacheSet(key, {}); return null; }
-    cacheSet(`nwsgrid:${at}`, grid);
+    cacheSet(`nwsgrid2:${at}`, grid);
   }
-  const values = (await get(grid))?.snowfallAmount?.values;
-  if (!values?.length) return null;
+  const values = (await get(grid.url))?.snowfallAmount?.values;
+  if (!values?.length) return { hours: {}, near: grid.near };
   const hours = {};
   for (const { validTime, value } of values) {
     const [from, span] = validTime.split('/'), [, d = 0, h = 0] = span.match(/^P(?:(\d+)D)?(?:T(\d+)H)?/);
@@ -32,7 +33,7 @@ async function fetchNws(place, maxAge = 30) {
   // Each update drops the hours already past. Keep the last forecast seen for them, so today's total holds.
   const first = Math.min(...Object.keys(hours)), before = cacheGet(key, 2880)?.hours ?? {};
   for (const [h, v] of Object.entries(before)) if (+h < first && +h > Date.now() / HOUR - 36) hours[h] = v;
-  const nws = { hours };
+  const nws = { hours, near: grid.near };
   cacheSet(key, nws);
   return nws;
 }

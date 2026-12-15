@@ -187,8 +187,8 @@ function renderOutlook() {
     if (far.length) notes.push(`${far.length < white.length ? far[0].name : 'This'} is too far ahead to forecast, so ${far.length < white.length ? 'it shows' : 'you’re seeing'} the typical amount here over past years. The forecast takes over about two weeks before.`);
     const art = xmas ? '<path d="M12 1.5l1.2 2.6 2.8.3-2.1 1.9.6 2.8-2.5-1.4-2.5 1.4.6-2.8-2.1-1.9 2.8-.3z" fill="#e0a100"/><path d="M12 7l4.5 6h-2.5l4 5H6l4-5H7.5z" fill="#1d8a57"/><path d="M10.8 18h2.4v4h-2.4z" fill="#8a5a3b"/>'
       : '<path d="M11 8c0-3 1-5 3.5-5.5l.7 1.8C13.6 5 13 6 13 8z" fill="#4c8a3f"/><ellipse cx="7.5" cy="14.5" rx="5" ry="6.5" fill="#d9711c"/><ellipse cx="16.5" cy="14.5" rx="5" ry="6.5" fill="#d9711c"/><ellipse cx="12" cy="14.5" rx="4.2" ry="7" fill="#ee8a2f"/>';
-    cards.push(`<section class="card white"><h2><svg viewBox="0 0 24 24" aria-hidden="true">${art}</svg>White ${xmas ? 'Christmas' : 'Thanksgiving'}?</h2><dl>${boxes.join('')}</dl>
-      <p class="note">${notes.join(' ')}</p></section>`);
+    const body = xmas && inFlorida(state.place) ? '<p class="dream">Dream on!</p>' : `<dl>${boxes.join('')}</dl><p class="note">${notes.join(' ')}</p>`;
+    cards.push(`<section class="card white"><h2><svg viewBox="0 0 24 24" aria-hidden="true">${art}</svg>White ${xmas ? 'Christmas' : 'Thanksgiving'}?</h2>${body}</section>`);
   }
   $('#outlook').innerHTML = cards.join('');
   $('#outlook').hidden = !cards.length;
@@ -418,6 +418,7 @@ async function load(place, refresh = false) {
   const addOfficial = ([alerts, nws]) => {
     if (token !== state.load) return;
     if (nws !== undefined) state.nws = nws;
+    if (!place.region && nws?.near) place.region = nws.near; // Use my location gives only coordinates
     setAlerts(alerts); renderAll();
   };
   let raw;

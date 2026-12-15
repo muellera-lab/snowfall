@@ -58,6 +58,8 @@ function snowDay(days, i, place, alerts, raw, pack, enabled, evening = 0) {
 const WHITE = 2.54, PAST_YEARS = 30;
 const isUS = place => (place.region || '').split(', ').pop() === 'US';
 
+const inFlorida = place => /(^|, )(Florida|FL), US$/.test(place.region || '');
+
 function holidays(year, place) {
   const firstDay = new Date(Date.UTC(year, 10, 1)).getUTCDay(), thursday = 22 + (11 - firstDay) % 7; // fourth Thursday
   return [...(isUS(place) ? [{ name: 'Thanksgiving', date: `${year}-11-${thursday}`, event: 'sunset' }] : []),
@@ -89,7 +91,7 @@ const sunHour = (holiday, place, offsetSeconds) => `${holiday.date}T${String(Mat
 // Snow on the ground here at each holiday in season, past years, in cm: { name: [depth, ...] }. One small request per
 // year, the first time a place is opened that month; kept for the rest of the season.
 async function fetchWhiteHistory(place, today, timeZone) {
-  if (!inSeason(today, place).length) return null;
+  if (!inSeason(today, place).length || (inFlorida(place) && today.slice(5, 7) === '12')) return null;
   const month = today.slice(0, 7), year = +today.slice(0, 4), key = `white2:${place.lat.toFixed(3)},${place.lon.toFixed(3)},${month}`;
   const cached = cacheGet(key, 60 * 24 * 40);
   if (cached) return cached;
