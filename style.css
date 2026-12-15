@@ -91,6 +91,7 @@ main { max-width: 1280px; margin: auto; padding: 32px 24px 48px; }
 
 .alert { background: var(--alert); color: var(--alert-ink); border-radius: 14px; padding: 14px 18px; margin-bottom: 12px; }
 .alert summary { cursor: pointer; } .alert p { white-space: pre-line; max-width: 70ch; overflow-wrap: anywhere; }
+.alert .accum { display: block; margin-top: 4px; }
 .key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--snow); }
 .key.lake { background: var(--lake); } .key.range { background: var(--range); }
 
@@ -158,7 +159,7 @@ th small, .tot small { display: block; }
 td { text-align: center; height: 44px; min-width: 46px; font-size: 14px; border-radius: 4px; background: var(--panel); }
 td.na { background: none; color: var(--dim); } td.tot { background: none; font-size: 16px; font-weight: 600; min-width: 62px; }
 .mix th { font-weight: 700; } .lakerow td { background: none; color: var(--dim); }
-.off td { opacity: .35; }
+.off td { opacity: .35; } td.lead { box-shadow: inset 0 0 0 2px var(--ink); font-weight: 700; }
 label { display: flex; align-items: center; gap: 10px; cursor: pointer; } input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--snow); }
 footer { margin-top: 40px; font-size: 14px; color: var(--dim); } footer p { max-width: 90ch; }
 

@@ -141,7 +141,7 @@ async function fetchAlerts(place) {
     const rank = ['Extreme', 'Severe', 'Moderate', 'Minor'];
     const order = a => (rank.indexOf(a.severity) + 5) % 5;
     return (await res.json()).features.map(f => f.properties)
-      .filter(a => a.status === 'Actual').sort((x, y) => order(x) - order(y));
+      .filter(a => a.status === 'Actual' && a.messageType !== 'Cancel').sort((x, y) => order(x) - order(y));
   } catch { return null; }
 }
 

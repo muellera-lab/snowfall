@@ -11,7 +11,7 @@ const state = {
   place: lastPlace() || HOME, recents: saved('recents', []), unit: saved('unit', 'in'),
   off: new Set(saved('off', [])), scope: saved('scope', 'local'),
   sum: 'day', mapModel: 'mix', day: 0, open: null,
-  raw: null, now: null, ens: null, live: loadLakeTemps(), alerts: undefined, days: [], grid: null, load: 0, gridLoad: 0, timer: null,
+  raw: null, now: null, ens: null, live: loadLakeTemps(), alerts: undefined, knownAlerts: [], nws: null, days: [], grid: null, load: 0, gridLoad: 0, timer: null,
 };
 
 // ---------- formatting ----------
@@ -56,11 +56,16 @@ function renderHero() {
   const when = d => d === 0 ? 'today' : d === 1 ? 'tomorrow' : fmtDate(state.days[d].date, { weekday: 'long', month: 'short', day: 'numeric' });
   let text;
   if (!enabled().size) text = 'Tick at least one model below to see a forecast.';
-  else if (first < 0) text = 'No meaningful snow in the model mix for the next 15 days.';
+  else if (first < 0) text = 'No meaningful snow in the forecast for the next 15 days.';
   else {
     text = first === 0 ? 'Snow today. ' : `The next snow arrives ${when(first)}. `;
     text += big === first ? `That’s also the snowiest day, at ${amt(state.days[big].snow)}.` : `The snowiest day looks like ${when(big)}, at ${amt(state.days[big].snow)}.`;
     if (big > 7) text += ' That far out, expect the timing and amount to change.';
+  }
+  const led = state.days.map((d, i) => d.lead ? i : -1).filter(i => i >= 0);
+  if (led.length) {
+    const sum = k => led.reduce((s, i) => s + state.days[i][k], 0);
+    text += ` National Weather Service amounts lead ${led.length > 2 ? `${when(led[0])} through ${when(led.at(-1))}` : list(led.map(when))} (${list([...new Set(led.map(i => state.days[i].lead))])}): ${amt(sum('nws'))}, against ${amt(sum('mix'))} from the models.`;
   }
   const near = state.days[0].setup.nearLake;
   const ground = enabled().size ? groundText() : '';
@@ -138,7 +143,7 @@ function renderAlerts() {
     : country ? '' : '<p class="note">No active National Weather Service alerts here. Alerts cover the US only.</p>';
   else box.innerHTML = '<h2>Weather alerts</h2>' + state.alerts.map(a => `
     <details class="alert" data-id="${esc(a.id)}" ${open.has(a.id) ? 'open' : ''}>
-      <summary><b>${esc(a.event)}</b> <span>${a.ends || a.expires ? `until ${esc(when(a.ends || a.expires))}` : ''}</span></summary>
+      <summary><b>${esc(a.event)}</b> <span>${a.ends || a.expires ? `until ${esc(when(a.ends || a.expires))}` : ''}</span>${WINTER_ALERT.test(a.event) && alertAmount(a) ? `<span class="accum">${esc(alertAmount(a))}</span>` : ''}</summary>
       ${a.headline ? `<p><b>${esc(a.headline)}</b></p>` : ''}
       <p>${esc(unwrap(a.description))}</p>
       ${a.instruction ? `<h3>What to do</h3><p>${esc(unwrap(a.instruction))}</p>` : ''}
@@ -150,14 +155,16 @@ function renderDays() {
   const max = Math.max(state.unit === 'in' ? 5.08 : 5, ...state.days.map(d => Math.max(d.snow ?? 0, d.ens?.hi ?? 0)));
   const pct = v => (v / max * 100).toFixed(2) + '%';
   const near = state.days[0].setup.nearLake;
-  $('#day-legend').innerHTML = `<span><i class="key snow"></i>Snow, model mix</span>` +
+  $('#day-legend').innerHTML = `<span><i class="key snow"></i>Snow, ${state.days.some(d => d.lead) ? 'NWS or ' : ''}model mix</span>` +
     (near ? `<span><i class="key lake"></i>Lake-effect part</span>` : '') + `<span><i class="key range"></i>Likely range</span>`;
   $('#days').innerHTML = state.days.map((d, i) => {
     const open = state.open === i, s = d.setup;
     const chance = d.ens ? d.ens.members.filter(v => v >= (state.unit === 'in' ? 2.54 : 2)).length / d.ens.members.length : null;
     const lake = Math.min(d.lake, d.snow ?? 0);
     const sub = [];
-    if (chance != null && chance >= 0.05) sub.push(`${Math.round(chance * 20) * 5}% chance of ${state.unit === 'in' ? '1 in' : '2 cm'}+`);
+    if (d.lead) sub.push(`<span class="lk">NWS forecast</span>, models ${amt(d.mix)}`);
+    else if (d.nws != null && Math.max(d.nws, d.mix ?? 0) >= 0.25) sub.push(`NWS ${amt(d.nws)}`);
+    if (!d.lead && chance != null && chance >= 0.05) sub.push(`${Math.round(chance * 20) * 5}% chance of ${state.unit === 'in' ? '1 in' : '2 cm'}+`);
     if (s.level !== 'None') sub.push(`<span class="lk">${s.level} lake-effect potential</span>`);
     return `<li class="${open ? 'open' : ''} ${state.day === i ? 'sel' : ''}">
       <button type="button" class="day" data-day="${i}" aria-expanded="${open}">
@@ -185,6 +192,8 @@ function detail(d, i) {
   const snowy = d.perHour.some(h => h.snow > 0.01);
   const totals = d.used ? MODELS.filter(m => !state.off.has(m.id) && d.models[m.id]).map(m => d.models[m.id].total) : [];
   const facts = [];
+  if (d.lead) facts.push(`This day uses the National Weather Service forecast of ${amt(d.nws)} because of the ${esc(d.lead)}. The model mix has ${amt(d.mix)}.`);
+  else if (d.nws != null) facts.push(`The National Weather Service forecast has ${amt(d.nws)}.`);
   if (totals.length > 1) facts.push(`The ${totals.length} models in the mix range from ${amt(Math.min(...totals))} to ${amt(Math.max(...totals))}.`);
   if (d.ens) facts.push(`Across ${d.ens.members.length} ensemble runs, the likely range is ${num(d.ens.lo)}–${amt(d.ens.hi)}.`);
   if (d.ground.depth > 0.1 || d.ground.lost > 0.1) {
@@ -196,7 +205,7 @@ function detail(d, i) {
   if (s.nearLake) {
     lakeText = x && s.level !== 'None' ? `
       <h3><i class="key lake"></i>${s.level} lake-effect potential, peaking ${part(s.peak)}</h3>
-      <p>${compass(x.dir)} wind at ${speed(x.speed)} crosses ${dist(x.fetch)} of ${LAKES[x.lake].name}.${d.snow < NOTABLE * 2 ? ' The models still show little snow here: the air may be too dry, or the band may land nearby.' : ''}</p>
+      <p>${compass(x.dir)} wind at ${speed(x.speed)} crosses ${dist(x.fetch)} of ${LAKES[x.lake].name}.${d.mix < NOTABLE * 2 ? ' The models still show little snow here: the air may be too dry, or the band may land nearby.' : ''}</p>
       <dl><div><dt>Lake water</dt><dd>${tempUnit(x.water)}</dd></div>
         <div><dt>Air ~5,000 ft up</dt><dd>${tempUnit(x.water - x.contrast)}</dd></div>
         <div><dt>Contrast</dt><dd>${tempDiff(x.contrast)}</dd></div>
@@ -207,7 +216,7 @@ function detail(d, i) {
   return `<div class="detail">
     ${snowy ? `<div class="hours" role="img" aria-label="Hourly snowfall, peaking at ${amt(top)} per hour">${bars}</div>
       <div class="ticks"><span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>12 AM</span></div>
-      <p class="note">Hourly snowfall in the mix. Tallest bar: ${num(top)} ${unit} in an hour. Point to or tap an hour for its temperature.</p>` : '<p>No snow in the mix this day.</p>'}
+      <p class="note">${d.lead ? 'Hourly snowfall, from NWS amounts for each 6 hours' : 'Hourly snowfall in the mix'}. Tallest bar: ${num(top)} ${unit} in an hour. Point to or tap an hour for its temperature.</p>` : '<p>No snow in the forecast this day.</p>'}
     <p>${facts.join(' ')}</p>${lakeText}</div>`;
 }
 
@@ -224,11 +233,12 @@ function renderModels() {
     const have = vals.filter(v => v != null);
     return `<td class="tot">${have.length ? num(have.reduce((a, b) => a + b, 0)) : '–'}${have.length && have.length < vals.length ? `<small>${have.length} days</small>` : ''}</td>`;
   };
-  const mix = state.days.map(d => d.snow);
+  const mix = state.days.map(d => d.mix), nws = state.days.map(d => d.nws), off = state.off.has('nws');
   $('#models').innerHTML = `
     <thead><tr><th scope="col">Snow, ${state.unit}</th>${state.days.map((d, i) => `<th scope="col" class="${state.day === i ? 'sel' : ''}">
       <button type="button" data-pick="${i}" aria-label="Show ${fmtDate(d.date, { weekday: 'long', month: 'long', day: 'numeric' })} on the map">${i ? fmtDate(d.date, { weekday: 'short' }) : 'Today'}<small>${dateOf(d.date).getUTCDate()}</small></button></th>`).join('')}<th scope="col">Total</th></tr></thead>
-    <tbody><tr class="mix"><th scope="row">Mix<small>average of ticked models</small></th>${mix.map(cell).join('')}${total(mix)}</tr>
+    <tbody>${nws.some(v => v != null) ? `<tr class="${off ? 'off' : ''}"><th scope="row"><label><input type="checkbox" data-model="nws" ${off ? '' : 'checked'}><span>NWS forecast<small>used during winter alerts</small></span></label></th>${nws.map((v, i) => state.days[i].lead ? cell(v, i).replace('class="', 'title="Used for this day" class="lead ') : cell(v, i)).join('')}${total(nws)}</tr>` : ''}
+    <tr class="mix"><th scope="row">Mix<small>average of ticked models</small></th>${mix.map(cell).join('')}${total(mix)}</tr>
     ${state.days[0].setup.nearLake ? `<tr class="lakerow"><th scope="row"><span><i class="key lake"></i>Lake-effect part</span></th>${state.days.map((d, i) => `<td class="${state.day === i ? 'sel' : ''}">${d.snow == null ? '·' : num(d.lake)}</td>`).join('')}${total(state.days.map(d => d.snow == null ? null : d.lake))}</tr>` : ''}
     <tr class="lakerow"><th scope="row">On the ground<small>at midnight, estimated</small></th>${state.days.map((d, i) => `<td class="${state.day === i ? 'sel' : ''}">${d.snow == null ? '·' : num(d.ground.depth)}</td>`).join('')}<td></td></tr>
     ${MODELS.map(m => {
@@ -242,7 +252,8 @@ function renderFoot() {
   $('#foot').innerHTML = `
     <p>Likely range is the middle 80% of GFS, ECMWF and GEM ensemble runs. It can sit below the mix because those runs are coarser and miss narrow lake bands.
     The lake-effect part is snow that falls while the wind, fetch and temperature contrast favour lake effect; it can include some ordinary storm snow.
-    Snow on the ground is this app’s estimate, run hour by hour with the mix’s temperature, rain and wind. It uses the USDA degree-day melt rate, the US Army Corps of Engineers rain-on-snow formula and a standard settling rate. It leaves out sunshine, drifting, shoveling and warm ground, which melts early-season snow faster.
+    During a winter advisory, watch or warning, the local National Weather Service office’s snowfall forecast replaces the model mix on the days the alert covers. It comes in 6-hour amounts, spread evenly over the hours. The map always shows the models.
+    Snow on the ground is this app’s estimate, run hour by hour with the models’ temperature, rain and wind. It uses the USDA degree-day melt rate, the US Army Corps of Engineers rain-on-snow formula and a standard settling rate. It leaves out sunshine, drifting, shoveling and warm ground, which melts early-season snow faster.
     ${state.live ? `Lake temperatures: NOAA analysis for ${fmtDate(state.live.date, { month: 'short', day: 'numeric' })}.` : 'Lake temperatures: seasonal averages, because no recent NOAA analysis is available.'}</p>
     <p>Updated ${t}. Data from <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), <a href="https://coastwatch.glerl.noaa.gov/">NOAA GLERL</a> and the <a href="https://www.weather.gov/">National Weather Service</a>. For travel and safety decisions, rely on official forecasts and warnings.</p>`;
 }
@@ -260,6 +271,7 @@ function renderControls() {
 function renderAll() {
   if (!state.raw) return;
   state.days = analyse(state.raw, state.ens, state.live, state.place, enabled());
+  addNws(state.days, state.raw, state.nws, state.knownAlerts, !state.off.has('nws'));
   state.pack = addSnowpack(state.days, state.raw, enabled());
   // Today's range can't exclude the temperature it is right now.
   const today = state.days[0], now = state.now;
@@ -335,23 +347,34 @@ function selectDay(d) {
 function stop() { clearInterval(state.timer); state.timer = null; renderControls(); }
 
 // ---------- loading ----------
+function setAlerts(alerts) {
+  state.alerts = alerts;
+  if (alerts) state.knownAlerts = alerts; // after a failed check, keep using the last known ones
+  renderAlerts();
+}
 // refresh: refetch the same place, keeping what's on screen until new data arrives.
 async function load(place, refresh = false) {
   const token = ++state.load;
   stop();
-  if (!refresh) Object.assign(state, { place, now: null, ens: null, alerts: undefined, day: 0, open: null });
+  if (!refresh) Object.assign(state, { place, now: null, ens: null, alerts: undefined, knownAlerts: [], nws: null, day: 0, open: null });
   $('#refresh').disabled = true;
   $('#status').textContent = refresh ? 'Refreshing…' : `Loading ${place.name}…`;
   if (!refresh) document.querySelectorAll('#content, #hero, #drift').forEach(x => x.classList.add('loading'));
   // These fill in as they arrive; the forecast works without them.
   const add = (promise, key, render) => promise.then(v => { if (token === state.load) { state[key] = v; if (state.raw) render(); } }).catch(() => {});
+  const official = Promise.all([fetchAlerts(place), fetchNws(place, refresh ? 10 : undefined).catch(() => undefined)]);
+  const addOfficial = ([alerts, nws]) => {
+    if (token !== state.load) return;
+    if (nws !== undefined) state.nws = nws;
+    setAlerts(alerts); renderAll();
+  };
   let raw;
   try { raw = await fetchPoint(place, refresh ? 1 : undefined); } catch (e) {
     if (token !== state.load) return;
     $('#refresh').disabled = false;
     if (refresh) {
       $('#status').textContent = `${e.message} Still showing the earlier forecast.`;
-      add(fetchAlerts(place), 'alerts', renderAlerts);
+      official.then(addOfficial);
       return;
     }
     state.raw = null; $('#content').hidden = true;
@@ -359,6 +382,8 @@ async function load(place, refresh = false) {
     $('#status').innerHTML = `${esc(e.message)} <button type="button" class="link" id="retry">Retry</button>`;
     return;
   }
+  // Give the NWS a moment, so the numbers don't change just after they appear.
+  const early = await Promise.race([official, new Promise(r => setTimeout(r, 2000))]);
   if (token !== state.load) return;
   if (refresh && raw.daily.time[0] !== state.raw.daily.time[0]) Object.assign(state, { day: 0, open: null }); // past midnight
   state.raw = raw;
@@ -371,12 +396,11 @@ async function load(place, refresh = false) {
   $('#content').hidden = false;
   document.querySelectorAll('#content, #hero, #drift').forEach(x => x.classList.remove('loading'));
   document.title = `${place.name} snowfall forecast`;
-  renderAll(); renderAlerts();
+  if (early) addOfficial(early); else { renderAll(); renderAlerts(); official.then(addOfficial); }
   // A map costs about 300 API calls, so a refresh reuses one less than 30 minutes old.
   loadMap(refresh ? 30 : undefined);
   add(fetchNow(place, refresh ? 1 : undefined), 'now', renderAll);
   add(fetchEnsemble(place, refresh ? 10 : undefined), 'ens', renderAll);
-  add(fetchAlerts(place), 'alerts', renderAlerts);
 }
 
 // ---------- events ----------
@@ -471,7 +495,11 @@ function wake() {
   if (dayChanged() || Date.now() - state.raw.fetched > 3600000) return load(state.place, true);
   const token = state.load; // alerts and temperature change quickly, so always recheck them
   fetchNow(state.place).then(v => { if (token === state.load) { state.now = v; renderAll(); } }).catch(() => {});
-  fetchAlerts(state.place).then(v => { if (token === state.load) { state.alerts = v; renderAlerts(); } });
+  Promise.all([fetchAlerts(state.place), fetchNws(state.place).catch(() => undefined)]).then(([alerts, nws]) => {
+    if (token !== state.load) return;
+    if (nws !== undefined) state.nws = nws;
+    setAlerts(alerts); renderAll();
+  });
 }
 document.addEventListener('visibilitychange', wake);
 window.addEventListener('online', wake);

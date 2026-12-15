@@ -17,6 +17,7 @@ On the phone, open the site and choose **Add to Home Screen**.
 | `serve.py` | Serves the page and refreshes `js/lake-temps.js` from NOAA twice a day |
 | `js/data.js` | Open-Meteo, National Weather Service alerts, caching |
 | `js/lake.js` | Lake-effect analysis and the model mix |
+| `js/nws.js` | National Weather Service snowfall, used during winter alerts |
 | `js/snowpack.js` | Melting, settling and snow on the ground |
 | `js/map.js` | Shaded snowfall map |
 | `js/scene.js` | Snow scene at the top, drawn from the forecast |
@@ -24,6 +25,8 @@ On the phone, open the site and choose **Add to Home Screen**.
 | `js/lake-mask.js` | Which grid cells are which lake |
 
 **The mix** is a plain average of the ticked models that reach that day. Regional models stop after 2–11 days, so later days rest on fewer models.
+
+**National Weather Service** (`js/nws.js`) snowfall comes from the local office's forecast grid, in blocks of up to 6 hours spread evenly over the hours, about a week ahead. During a winter advisory, watch or warning it replaces the mix on every day the alert touches; otherwise it is shown for comparison. Unticking it in the model table turns that off. The map always shows the models.
 
 **Lake-effect part** is snow falling in hours when the lake is at least 13 °C warmer than the air at 850 hPa, the wind has crossed at least 60 km of open water, it turns no more than 60° with height, and the place is within 160 km of the shore. Thresholds are at the top of `js/lake.js`. The None/Low/Moderate/High potential is this app's own index, not an official product.
 

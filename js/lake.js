@@ -145,7 +145,7 @@ function analyse(raw, ensemble, live, place, enabled) {
       return {
         snow: avg(have.map(m => models[m.id].hourly[h])) ?? 0,
         lake: avg(have.map(m => models[m.id].hourly[h] * lakeShare(m, d * 24 + h))) ?? 0,
-        score: hours[d * 24 + h].score,
+        score: hours[d * 24 + h].score, share: hours[d * 24 + h].share,
       };
     });
     const smooth = perHour.map((_, h) => avg(perHour.slice(Math.max(0, h - 1), h + 2).map(x => x.score)));
