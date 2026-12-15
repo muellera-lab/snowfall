@@ -447,7 +447,7 @@ async function load(place, refresh = false) {
   $('#status').textContent = '';
   $('#content').hidden = false;
   document.querySelectorAll('#content, #hero, #drift').forEach(x => x.classList.remove('loading'));
-  document.title = `${place.name} snowfall forecast`;
+  document.title = `Driftcast: ${place.name} snow forecast`;
   if (early) addOfficial(early); else { renderAll(); renderAlerts(); official.then(addOfficial); }
   // A map costs about 300 API calls, so a refresh reuses one less than 30 minutes old.
   loadMap(refresh ? 30 : undefined);

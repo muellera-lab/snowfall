@@ -139,7 +139,7 @@ if __name__ == "__main__":
         if not a.no_open:
             webbrowser.open(url)
         raise SystemExit(0)
-    print(f"Snowfall forecast: {url}  (Ctrl+C to stop)")
+    print(f"Driftcast: {url}  (Ctrl+C to stop)")
     if not a.no_open:
         webbrowser.open(url)
     try:

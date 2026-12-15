@@ -1,4 +1,4 @@
-# Snowfall forecast
+# Driftcast
 
 A 15-day, Dark Sky-style snow forecast: daily totals, a mix of six models, Great Lakes lake-effect analysis and snowfall maps.
 

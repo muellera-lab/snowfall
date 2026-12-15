@@ -1,6 +1,6 @@
 {
-  "name": "Snowfall forecast",
-  "short_name": "Snowfall",
+  "name": "Driftcast",
+  "short_name": "Driftcast",
   "id": "./",
   "start_url": "./",
   "scope": "./",
