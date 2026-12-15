@@ -1,4 +1,4 @@
-// Two just-for-fun outlooks: snow days and a white Christmas. Both are this app's own estimates.
+// Two just-for-fun outlooks: snow days and white holidays. Both are this app's own estimates.
 
 // ---------- snow days ----------
 // A rule of thumb, not fitted to real closings. Snow that falls from the evening before until the
@@ -21,6 +21,7 @@ function snowDay(days, i, place, alerts, raw, evening = 0) {
   const d = days[i], weekday = new Date(d.date + 'T12:00Z').getUTCDay(), md = d.date.slice(5);
   if (weekday === 0 || weekday === 6) return { off: 'Weekend' };
   if (md >= '12-24' || md <= '01-01') return { off: 'Winter break for most schools' };
+  if (isUS(place) && [0, 1].some(n => holidayOn(new Date(Date.parse(d.date) - n * 86400000).toISOString().slice(0, 10), place)?.name === 'Thanksgiving')) return { off: 'Thanksgiving break' };
   const sum = (day, from, to) => day.perHour.slice(from, to).reduce((s, h) => s + h.snow, 0);
   const before = i ? sum(days[i - 1], 18, 24) : evening;
   const overnight = before + sum(d, 0, 9);
@@ -35,13 +36,29 @@ function snowDay(days, i, place, alerts, raw, evening = 0) {
   return { chance: Math.min(0.95, Math.max(floor, 1 - (1 - snow) * (1 - cold))), overnight, chill, alert: floor ? alert : null, led: !!(d.lead || (i && days[i - 1].lead)) };
 }
 
-// ---------- white Christmas ----------
-// White means at least 1 inch on the ground: at sunset on Christmas Eve, at sunrise on Christmas Day.
-const WHITE = 2.54;
-const HOLIDAYS = { '12-24': 'Christmas Eve', '12-25': 'Christmas Day' };
+// ---------- white holidays ----------
+// White means at least 1 inch on the ground at sunset or sunrise. The box shows in November until
+// Thanksgiving and in December until Christmas. Dates beyond the forecast use past years instead.
+const WHITE = 2.54, PAST_YEARS = 30;
+const isUS = place => (place.region || '').split(', ').pop() === 'US';
 
-// Local clock time, in hours, of that sunset or sunrise. Standard solar formulas, good to a few minutes.
-function holidaySun(date, place, offsetSeconds) {
+function holidays(year, place) {
+  const firstDay = new Date(Date.UTC(year, 10, 1)).getUTCDay(), thursday = 22 + (11 - firstDay) % 7; // fourth Thursday
+  return [...(isUS(place) ? [{ name: 'Thanksgiving', date: `${year}-11-${thursday}`, event: 'sunset' }] : []),
+    { name: 'Christmas Eve', date: `${year}-12-24`, event: 'sunset' }, { name: 'Christmas Day', date: `${year}-12-25`, event: 'sunrise' }];
+}
+const holidayOn = (date, place) => holidays(+date.slice(0, 4), place).find(h => h.date === date);
+// The holidays still to come this month.
+const inSeason = (today, place) => holidays(+today.slice(0, 4), place).filter(h => h.date.slice(0, 7) === today.slice(0, 7) && h.date >= today);
+
+// A time zone's offset on a date, in seconds: early November's clocks may change before Thanksgiving.
+function offsetOn(date, timeZone) {
+  const noon = Date.parse(date + 'T12:00Z');
+  return (Date.parse(new Date(noon).toLocaleString('sv-SE', { timeZone }).replace(' ', 'T') + 'Z') - noon) / 1000;
+}
+
+// Local clock time, in hours, of the holiday's sunset or sunrise. Standard solar formulas, good to a few minutes.
+function holidaySun({ date, event }, place, offsetSeconds) {
   const rad = Math.PI / 180, day = (Date.parse(date + 'T12:00Z') - Date.UTC(+date.slice(0, 4), 0, 0)) / 86400000;
   const b = 2 * Math.PI * (day - 81) / 364;
   const equation = 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b); // minutes
@@ -49,16 +66,48 @@ function holidaySun(date, place, offsetSeconds) {
   const cos = (Math.sin(-0.833 * rad) - Math.sin(lat) * Math.sin(tilt)) / (Math.cos(lat) * Math.cos(tilt));
   const half = Math.acos(Math.max(-1, Math.min(1, cos))) / rad / 15; // the far north has no sunrise: use noon
   const noon = 12 - place.lon / 15 - equation / 60 + offsetSeconds / 3600;
-  return Math.max(0, Math.min(23, date.endsWith('12-24') ? noon + half : noon - half));
+  return Math.max(0, Math.min(23, event === 'sunset' ? noon + half : noon - half));
+}
+const sunHour = (holiday, place, offsetSeconds) => `${holiday.date}T${String(Math.round(holidaySun(holiday, place, offsetSeconds))).padStart(2, '0')}:00`;
+
+// Snow on the ground here at each holiday in season, past years, in cm: { name: [depth, ...] }. One small request per
+// year, the first time a place is opened that month; kept for the rest of the season.
+async function fetchWhiteHistory(place, today, timeZone) {
+  if (!inSeason(today, place).length) return null;
+  const month = today.slice(0, 7), year = +today.slice(0, 4), key = `white2:${place.lat.toFixed(3)},${place.lon.toFixed(3)},${month}`;
+  const cached = cacheGet(key, 60 * 24 * 40);
+  if (cached) return cached;
+  const years = Array.from({ length: PAST_YEARS }, (_, i) => year - 1 - i), out = {};
+  let done = 0;
+  const worker = async () => {
+    for (let y; (y = years.shift());) {
+      const list = holidays(y, place).filter(h => h.date.slice(5, 7) === month.slice(5));
+      const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${place.lat}&longitude=${place.lon}&timezone=auto` +
+        `&start_date=${list[0].date}&end_date=${list.at(-1).date}&hourly=snow_depth&models=era5_land`;
+      const hourly = await getJSON(url).catch(() => new Promise(r => setTimeout(r, 1500)).then(() => getJSON(url))).then(r => r.hourly, () => null);
+      if (!hourly) continue;
+      done++;
+      for (const h of list) {
+        const depth = hourly.snow_depth[hourly.time.indexOf(sunHour(h, place, offsetOn(h.date, timeZone)))];
+        if (depth != null) (out[h.name] ??= []).push(+(depth * 100).toFixed(1));
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]); // the archive limits simultaneous requests
+  if (done < PAST_YEARS * 0.8) throw new Error('Too few past years arrived');
+  cacheSet(key, out);
+  return out;
 }
 
-function whiteChristmas(days, pack, ensemble, place, offsetSeconds) {
-  return days.flatMap((d, i) => {
-    const name = HOLIDAYS[d.date.slice(5)], runs = ensemble?.[`depth ${d.date}`] ?? [];
-    if (!name) return [];
-    const sun = holidaySun(d.date, place, offsetSeconds);
-    return [{ name, i, sun, eve: d.date.endsWith('24'), depth: pack.depth[i * 24 + Math.round(sun)], runs: runs.length,
-      chance: runs.length >= 20 ? runs.filter(v => v >= WHITE).length / runs.length : null }];
+function whiteHolidays(days, pack, ensemble, history, place, timeZone) {
+  const at = (list, p) => list[Math.round(p * (list.length - 1))], sorted = list => (list ?? []).slice().sort((a, b) => a - b);
+  return inSeason(days[0].date, place).map(h => {
+    const i = days.findIndex(d => d.date === h.date), runs = sorted(ensemble?.[`depth ${h.date}`]), past = sorted(history?.[h.name]);
+    const sun = holidaySun(h, place, offsetOn(h.date, timeZone)), known = past.length >= 20;
+    return { ...h, i, sun, years: past.length,
+      depth: i < 0 ? null : pack.depth[i * 24 + Math.round(sun)],
+      range: i >= 0 && runs.length >= 20 ? [at(runs, 0.1), at(runs, 0.9)] : null, // middle 80% of ensemble runs
+      usual: known ? at(past, 0.5) : null, whiteYears: known ? past.filter(v => v >= WHITE).length : null };
   });
 }
 

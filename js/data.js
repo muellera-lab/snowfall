@@ -80,17 +80,17 @@ async function fetchEnsemble(place, maxAge = 120) {
   const key = `ens3:${place.lat.toFixed(3)},${place.lon.toFixed(3)}`;
   const cached = cacheGet(key, maxAge);
   if (cached) return cached;
-  const now = new Date(), xmas = now.getMonth() === 11 && now.getDate() >= 9 && now.getDate() <= 25; // Christmas is in range
+  const holidayNear = [0, 1].some(k => inSeason(new Date(Date.now() + k * 15 * 86400000).toISOString().slice(0, 10), place).length); // snow depth is only needed then
   const results = await Promise.allSettled(ENSEMBLES.map(m => getJSON(
     `https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${place.lat}&longitude=${place.lon}` +
-    `&timezone=auto&forecast_days=16&daily=snowfall_sum${xmas ? '&hourly=snow_depth' : ''}&models=${m}`)));
+    `&timezone=auto&forecast_days=16&daily=snowfall_sum${holidayNear ? '&hourly=snow_depth' : ''}&models=${m}`)));
   const byDate = {};
   for (const r of results) {
     if (r.status !== 'fulfilled') continue;
     const { time: hours = [], ...depths } = r.value.hourly ?? {};
-    for (const date of new Set(hours.map(t => t.slice(0, 10)).filter(t => HOLIDAYS[t.slice(5)]))) {
-      const at = Math.round(holidaySun(date, place, r.value.utc_offset_seconds)), i = hours.indexOf(`${date}T${String(at).padStart(2, '0')}:00`);
-      if (i >= 0) (byDate[`depth ${date}`] ??= []).push(...Object.values(depths).map(v => v[i]).filter(v => v != null).map(v => v * 100));
+    for (const holiday of [...new Set(hours.map(t => t.slice(0, 10)))].map(date => holidayOn(date, place)).filter(Boolean)) {
+      const i = hours.indexOf(sunHour(holiday, place, r.value.utc_offset_seconds));
+      if (i >= 0) (byDate[`depth ${holiday.date}`] ??= []).push(...Object.values(depths).map(v => v[i]).filter(v => v != null).map(v => v * 100));
     }
     const { time, ...series } = r.value.daily;
     for (const values of Object.values(series)) {

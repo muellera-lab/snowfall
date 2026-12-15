@@ -11,7 +11,7 @@ const state = {
   place: lastPlace() || HOME, recents: saved('recents', []), unit: saved('unit', 'in'),
   off: new Set(saved('off', [])), scope: saved('scope', 'local'),
   sum: 'day', mapModel: 'mix', day: 0, open: null,
-  raw: null, now: null, ens: null, live: loadLakeTemps(), alerts: undefined, knownAlerts: [], nws: null, days: [], grid: null, load: 0, gridLoad: 0, timer: null,
+  raw: null, now: null, ens: null, live: loadLakeTemps(), alerts: undefined, knownAlerts: [], nws: null, white: null, days: [], grid: null, load: 0, gridLoad: 0, timer: null,
 };
 
 // ---------- formatting ----------
@@ -169,12 +169,24 @@ function renderOutlook() {
     });
     cards.push(`<section class="card"><h2>Snow day chance</h2><dl>${days.join('')}</dl><p class="note">A rough guess from snow before the school run, cold and NWS alerts. Your district decides.</p></section>`);
   }
-  const white = enabled().size ? whiteChristmas(state.days, state.pack, state.ens, state.place, state.raw.utc_offset_seconds) : [];
+  const white = enabled().size ? whiteHolidays(state.days, state.pack, state.ens, state.white, state.place, state.raw.timezone) : [];
   if (white.length) {
-    const far = white[0].i > 5 ? ' This far out it will change a lot.' : '';
-    cards.push(`<section class="card xmas"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.2 2.6 2.8.3-2.100 1.900.6 2.8-2.5-1.4-2.5 1.4.6-2.8-2.100-1.900 2.8-.3z" fill="#e0a100"/><path d="M12 7l4.5 6h-2.5l4 5H6l4-5H7.5z" fill="#1d8a57"/><path d="M10.8 18h2.4v4h-2.4z" fill="#8a5a3b"/></svg>White Christmas chance</h2><dl>${white.map(w =>
-      entry(w.name, w.chance == null ? '–' : percent(w.chance), `At ${w.eve ? 'sunset' : 'sunrise'}, ${clock(w.sun)}. This app’s estimate: ${amt(w.depth)} on the ground`, w.eve ? 'eve' : '')).join('')}</dl>
-      <p class="note">${white[0].runs ? `Share of ${white[0].runs} ensemble runs` : 'Share of ensemble runs'} with at least ${state.unit === 'in' ? '1 in' : '2.5 cm'} on the ground at that time. This app’s estimate uses fewer, more detailed models, so the two can disagree.${far}</p></section>`);
+    const xmas = white[0].event === 'sunrise' || white.length > 1, inch = state.unit === 'in' ? '1 in' : '2.5 cm';
+    const near = white.filter(w => w.i >= 0), far = white.filter(w => w.i < 0);
+    const boxes = white.map(w => {
+      const at = `at ${w.event}, ${clock(w.sun)}`, cls = w.name === 'Christmas Eve' ? 'eve' : '', ever = w.usual == null ? '' : `White in ${w.whiteYears} of the past ${w.years} years.`;
+      if (w.i < 0) return entry(w.name, w.usual == null ? '–' : amt(w.usual), w.usual == null ? (state.white ? 'Past years aren’t available right now.' : 'Checking past years…')
+        : `Typical ${at}. ${ever}`, cls);
+      const verdict = w.depth >= WHITE * 0.95 ? 'White' : w.depth >= 0.25 ? 'Some snow, but not white' : 'Not white'; // 0.95 in shows as 1.0
+      return entry(w.name, amt(w.depth), `<b>${verdict}</b> ${at}. ${w.range ? `Likely range ${num(w.range[0])}–${amt(w.range[1])}. ` : ''}${ever}`, cls);
+    });
+    const notes = [`White means at least ${inch} on the ground.`];
+    if (near.length) notes.push(`${near.length < white.length ? `${near[0].name} is` : white.length > 1 ? 'These are' : 'This is'} the app’s own estimate after melting and settling. The likely range comes from coarser ensemble runs, so the estimate can fall outside it.${near[0].i > 5 ? ' This far out it will change a lot.' : ''}`);
+    if (far.length) notes.push(`${far.length < white.length ? far[0].name : 'This'} is too far ahead to forecast, so ${far.length < white.length ? 'it shows' : 'you’re seeing'} the typical amount here over past years. The forecast takes over about two weeks before.`);
+    const art = xmas ? '<path d="M12 1.5l1.2 2.6 2.8.3-2.1 1.9.6 2.8-2.5-1.4-2.5 1.4.6-2.8-2.1-1.9 2.8-.3z" fill="#e0a100"/><path d="M12 7l4.5 6h-2.5l4 5H6l4-5H7.5z" fill="#1d8a57"/><path d="M10.8 18h2.4v4h-2.4z" fill="#8a5a3b"/>'
+      : '<path d="M11 8c0-3 1-5 3.5-5.5l.7 1.8C13.6 5 13 6 13 8z" fill="#4c8a3f"/><ellipse cx="7.5" cy="14.5" rx="5" ry="6.5" fill="#d9711c"/><ellipse cx="16.5" cy="14.5" rx="5" ry="6.5" fill="#d9711c"/><ellipse cx="12" cy="14.5" rx="4.2" ry="7" fill="#ee8a2f"/>';
+    cards.push(`<section class="card white"><h2><svg viewBox="0 0 24 24" aria-hidden="true">${art}</svg>White ${xmas ? 'Christmas' : 'Thanksgiving'}?</h2><dl>${boxes.join('')}</dl>
+      <p class="note">${notes.join(' ')}</p></section>`);
   }
   $('#outlook').innerHTML = cards.join('');
   $('#outlook').hidden = !cards.length;
@@ -194,7 +206,8 @@ function renderDays() {
     if (d.lead) sub.push(`<span class="lk">NWS forecast</span>, models ${amt(d.mix)}`);
     else if (d.nws != null && Math.max(d.nws, d.mix ?? 0) >= 0.25) sub.push(`NWS ${amt(d.nws)}`);
     if (!d.lead && chance != null && chance >= 0.05) sub.push(`${Math.round(chance * 20) * 5}% chance of ${state.unit === 'in' ? '1 in' : '2 cm'}+`);
-    if (HOLIDAYS[d.date.slice(5)]) sub.unshift(`<span class="lk">${HOLIDAYS[d.date.slice(5)]}</span>`);
+    const holiday = holidayOn(d.date, state.place);
+    if (holiday) sub.unshift(`<span class="lk">${holiday.name}</span>`);
     if (s.level !== 'None') sub.push(`<span class="lk">${s.level} lake-effect potential</span>`);
     return `<li class="${open ? 'open' : ''} ${state.day === i ? 'sel' : ''}">
       <button type="button" class="day" data-day="${i}" aria-expanded="${open}">
@@ -393,7 +406,7 @@ function setAlerts(alerts) {
 async function load(place, refresh = false) {
   const token = ++state.load;
   stop();
-  if (!refresh) Object.assign(state, { place, now: null, ens: null, alerts: undefined, knownAlerts: [], nws: null, day: 0, open: null });
+  if (!refresh) Object.assign(state, { place, now: null, ens: null, alerts: undefined, knownAlerts: [], nws: null, white: null, day: 0, open: null });
   $('#refresh').disabled = true;
   $('#status').textContent = refresh ? 'Refreshing…' : `Loading ${place.name}…`;
   if (!refresh) document.querySelectorAll('#content, #hero, #drift').forEach(x => x.classList.add('loading'));
@@ -438,6 +451,7 @@ async function load(place, refresh = false) {
   loadMap(refresh ? 30 : undefined);
   add(fetchNow(place, refresh ? 1 : undefined), 'now', renderAll);
   add(fetchEnsemble(place, refresh ? 10 : undefined), 'ens', renderAll);
+  add(fetchWhiteHistory(place, raw.daily.time[0], raw.timezone).catch(() => state.white ?? {}), 'white', renderOutlook);
 }
 
 // ---------- events ----------
