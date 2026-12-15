@@ -118,6 +118,29 @@ const Scene = {
     c.beginPath(); c.moveTo(0, this.H); this.trace(series); c.lineTo(this.W, this.H); c.closePath(); c.fill();
   },
 
+  // Stands over December 25, with lights that twinkle while the scene is moving.
+  christmasTree(x, base) {
+    const c = this.ctx, h = this.rise * 0.62, t = this.calm.matches ? 0 : performance.now() / 700;
+    c.globalAlpha = 1; c.fillStyle = '#1b6b4a';
+    c.beginPath();
+    for (let k = 0; k < 4; k++) {
+      const top = base - h + k * h * 0.2, half = h * 0.27 * (0.4 + k * 0.2), foot = top + h * 0.36;
+      c.moveTo(x, top); c.lineTo(x + half, foot); c.lineTo(x - half, foot); c.closePath();
+    }
+    c.fill();
+    const colors = ['#ffd45e', '#ff7b6b', '#8fd3ff', '#ffffff'];
+    [[0, .2], [-.05, .34], [.06, .4], [-.09, .53], [.02, .55], [.11, .62], [-.14, .74], [-.03, .76], [.08, .8], [.17, .88]].forEach(([dx, dy], i) => {
+      c.globalAlpha = 0.65 + 0.35 * Math.sin(t + i * 2.1); c.fillStyle = colors[i % 4];
+      c.beginPath(); c.arc(x + dx * h, base - h + dy * h, Math.max(1.6, h * 0.022), 0, 6.3); c.fill();
+    });
+    c.globalAlpha = 1; c.fillStyle = '#ffd45e'; c.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = h * (i % 2 ? 0.035 : 0.085), a = i * Math.PI / 5 - Math.PI / 2;
+      c.lineTo(x + r * Math.cos(a), base - h + r * Math.sin(a));
+    }
+    c.closePath(); c.fill();
+  },
+
   draw() {
     const c = this.ctx, base = this.H - this.ledge;
     c.clearRect(0, 0, this.W, this.H);
@@ -131,6 +154,8 @@ const Scene = {
       c.rect(p.x - 1.5, base - p.h * 0.1, 3, p.h * 0.1 + 4);
       c.fill();
     }
+    const xmas = state.days.findIndex(d => d.date.endsWith('-12-25'));
+    if (xmas >= 0 && this.days.length) this.christmasTree((xmas + 0.5) / this.days.length * this.W, base);
     for (const f of this.flakes) {
       c.globalAlpha = f.a * Math.max(0.35, Math.min(1, f.y / base)); // fainter behind the text
       c.fillStyle = f.lake ? '#9ff0dd' : '#ffffff';

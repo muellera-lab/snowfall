@@ -67,24 +67,31 @@ async function fetchNow(place, maxAge = 10) {
   const key = `now:${place.lat.toFixed(3)},${place.lon.toFixed(3)}`;
   const cached = cacheGet(key, maxAge);
   if (cached) return cached;
-  const { current } = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}` +
-    '&timezone=auto&current=temperature_2m,apparent_temperature');
-  const now = { temp: current.temperature_2m, feels: current.apparent_temperature, date: current.time.slice(0, 10) };
+  const { current, hourly } = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}` +
+    '&timezone=auto&current=temperature_2m,apparent_temperature&hourly=snowfall&past_days=1&forecast_days=1');
+  const now = { temp: current.temperature_2m, feels: current.apparent_temperature, date: current.time.slice(0, 10),
+    evening: hourly.snowfall.slice(18, 24).reduce((s, v) => s + (v ?? 0), 0) }; // yesterday from 6 PM
   cacheSet(key, now);
   return now;
 }
 
 // All ensemble members' daily snowfall: members[day] = [cm, ...]
 async function fetchEnsemble(place, maxAge = 120) {
-  const key = `ens:${place.lat.toFixed(3)},${place.lon.toFixed(3)}`;
+  const key = `ens2:${place.lat.toFixed(3)},${place.lon.toFixed(3)}`;
   const cached = cacheGet(key, maxAge);
   if (cached) return cached;
+  const now = new Date(), xmas = now.getMonth() === 11 && now.getDate() >= 9 && now.getDate() <= 25; // Christmas is in range
   const results = await Promise.allSettled(ENSEMBLES.map(m => getJSON(
     `https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${place.lat}&longitude=${place.lon}` +
-    `&timezone=auto&forecast_days=16&daily=snowfall_sum&models=${m}`)));
+    `&timezone=auto&forecast_days=16&daily=snowfall_sum${xmas ? '&hourly=snow_depth' : ''}&models=${m}`)));
   const byDate = {};
   for (const r of results) {
     if (r.status !== 'fulfilled') continue;
+    const { time: hours = [], ...depths } = r.value.hourly ?? {};
+    for (const day of ['24', '25']) {
+      const i = hours.findIndex(t => t.endsWith(`-12-${day}T07:00`));
+      if (i >= 0) (byDate[`depth ${hours[i].slice(0, 10)}`] ??= []).push(...Object.values(depths).map(v => v[i]).filter(v => v != null).map(v => v * 100));
+    }
     const { time, ...series } = r.value.daily;
     for (const values of Object.values(series)) {
       values.forEach((v, i) => { if (v != null) (byDate[time[i]] ??= []).push(v); });

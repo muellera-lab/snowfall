@@ -58,6 +58,7 @@ function addSnowpack(days, raw, enabled) {
     return d.perHour.map((h, k) => {
       const i = n * 24 + k;
       h.temp = mean('temperature_2m', i); // also shown in the hourly chart
+      h.wind = mean('wind_speed_10m', i);
       const precip = mean('precipitation', i) ?? 0;
       return {
         snow: all ? h.snow / all * (d.snow ?? 0) : (d.snow ?? 0) / 24,
@@ -65,7 +66,7 @@ function addSnowpack(days, raw, enabled) {
         temp: h.temp ?? ((d.hi ?? 0) + (d.lo ?? 0)) / 2,
         // With an NWS amount in place of the mix, keep the models' rain and swap only the snow.
         precip: h.mix == null ? precip : Math.max(0, precip - h.mix / CM_PER_MM) + h.snow / CM_PER_MM,
-        wind: mean('wind_speed_10m', i) ?? 0,
+        wind: h.wind ?? 0,
       };
     });
   });

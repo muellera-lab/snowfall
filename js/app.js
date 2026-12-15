@@ -151,6 +151,34 @@ function renderAlerts() {
     </details>`).join('');
 }
 
+const percent = p => p < 0.05 ? '<5%' : p > 0.95 ? '>95%' : `${Math.round(p * 20) * 5}%`;
+function renderOutlook() {
+  const cards = [], country = (state.place.region || '').split(', ').pop();
+  const entry = (name, value, small) => `<div><dt>${name}</dt><dd>${value}</dd><small>${small}</small></div>`;
+  if (enabled().size && (country === 'US' || country === 'CA')) {
+    const hourNow = new Date(Date.now() + state.raw.utc_offset_seconds * 1000).getUTCHours(), first = hourNow < 7 ? 0 : 1;
+    const days = [first, first + 1].map(i => {
+      const s = snowDay(state.days, i, state.place, state.knownAlerts, state.raw, state.now?.evening);
+      const name = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : fmtDate(state.days[i].date, { weekday: 'long' });
+      if (s.off) return entry(name, 'No school', s.off);
+      const why = [`${amt(s.overnight)} overnight${s.led && s.overnight > 0.1 ? ' (NWS)' : ''}`];
+      if (s.chill != null && s.chill < 10) why.push(`wind chill ${tempUnit((s.chill - 32) / 1.8)} at 7 AM`);
+      if (s.alert) why.push(esc(s.alert));
+      return entry(name, percent(s.chance), why.join(', '));
+    });
+    cards.push(`<section class="card"><h2>Snow day chance</h2><dl>${days.join('')}</dl><p class="note">A rough guess from snow before the school run, cold and NWS alerts. Your district decides.</p></section>`);
+  }
+  const white = enabled().size ? whiteChristmas(state.days, state.pack, state.ens) : [];
+  if (white.length) {
+    const far = white[0].i > 5 ? ' This far out it will change a lot.' : '';
+    cards.push(`<section class="card xmas"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.2 2.6 2.8.3-2.100 1.900.6 2.8-2.5-1.4-2.5 1.4.6-2.8-2.100-1.900 2.8-.3z" fill="#e0a100"/><path d="M12 7l4.5 6h-2.5l4 5H6l4-5H7.5z" fill="#1d8a57"/><path d="M10.8 18h2.4v4h-2.4z" fill="#8a5a3b"/></svg>White Christmas chance</h2><dl>${white.map(w =>
+      entry(w.name, w.chance == null ? '–' : percent(w.chance), `About ${amt(w.depth)} on the ground in this app’s estimate`)).join('')}</dl>
+      <p class="note">${white[0].runs ? `Share of ${white[0].runs} ensemble runs` : 'Share of ensemble runs'} with at least ${state.unit === 'in' ? '1 in' : '2.5 cm'} on the ground at 7 AM. This app’s estimate uses fewer, more detailed models, so the two can disagree.${far}</p></section>`);
+  }
+  $('#outlook').innerHTML = cards.join('');
+  $('#outlook').hidden = !cards.length;
+}
+
 function renderDays() {
   const max = Math.max(state.unit === 'in' ? 5.08 : 5, ...state.days.map(d => Math.max(d.snow ?? 0, d.ens?.hi ?? 0)));
   const pct = v => (v / max * 100).toFixed(2) + '%';
@@ -165,6 +193,7 @@ function renderDays() {
     if (d.lead) sub.push(`<span class="lk">NWS forecast</span>, models ${amt(d.mix)}`);
     else if (d.nws != null && Math.max(d.nws, d.mix ?? 0) >= 0.25) sub.push(`NWS ${amt(d.nws)}`);
     if (!d.lead && chance != null && chance >= 0.05) sub.push(`${Math.round(chance * 20) * 5}% chance of ${state.unit === 'in' ? '1 in' : '2 cm'}+`);
+    if (HOLIDAYS[d.date.slice(5)]) sub.unshift(`<span class="lk">${HOLIDAYS[d.date.slice(5)]}</span>`);
     if (s.level !== 'None') sub.push(`<span class="lk">${s.level} lake-effect potential</span>`);
     return `<li class="${open ? 'open' : ''} ${state.day === i ? 'sel' : ''}">
       <button type="button" class="day" data-day="${i}" aria-expanded="${open}">
@@ -190,11 +219,16 @@ function detail(d, i) {
   const bars = d.perHour.map((h, n) => `<span class="hr" tabindex="0" style="--p:${(n / 23).toFixed(2)}" data-tip="${tip(h, n)}">
       <i style="height:${(h.snow / top * 100).toFixed(1)}%"><i style="height:${h.snow ? Math.min(100, h.lake / h.snow * 100).toFixed(1) : 0}%"></i></i></span>`).join('');
   const snowy = d.perHour.some(h => h.snow > 0.01);
-  const totals = d.used ? MODELS.filter(m => !state.off.has(m.id) && d.models[m.id]).map(m => d.models[m.id].total) : [];
+  const voters = d.used ? MODELS.filter(m => !state.off.has(m.id) && d.models[m.id]).map(m => [m.name, d.models[m.id].total]).sort((a, b) => b[1] - a[1]) : [];
+  const totals = voters.map(v => v[1]), agree = agreement(totals), most = Math.max(0.25, d.nws ?? 0, ...totals);
+  const snowing = totals.filter(v => v >= 0.254).length, inch = totals.filter(v => v >= 2.54).length;
+  const verdict = !agree ? `<h3>Too few models to compare</h3><p>${totals.length === 1 ? 'Only one ticked model reaches' : `Only ${totals.length} ticked models reach`} this day.</p>`
+    : `<h3>${agree} model agreement</h3><p>${snowing === 0 ? `All ${totals.length} models have little or no snow.` : `${snowing === totals.length ? `All ${totals.length}` : `${snowing} of ${totals.length}`} models have snow${state.unit === 'in' ? `, and ${inch === totals.length ? 'all' : inch || 'none'} ${inch === 1 ? 'has' : 'have'} an inch or more` : ''}.`}</p>`;
+  const row = ([name, v], cls = '') => `<div class="${cls}"><dt>${name}</dt><dd><i style="width:${(v / most * 100).toFixed(1)}%"></i></dd><dd>${num(v)}</dd></div>`;
+  const votes = voters.length ? `<div class="votes">${verdict}<dl>${d.nws != null ? row(['NWS', d.nws], 'official') : ''}${voters.map(v => row(v)).join('')}</dl></div>` : '';
   const facts = [];
   if (d.lead) facts.push(`This day uses the National Weather Service forecast of ${amt(d.nws)} because of the ${esc(d.lead)}. The model mix has ${amt(d.mix)}.`);
   else if (d.nws != null) facts.push(`The National Weather Service forecast has ${amt(d.nws)}.`);
-  if (totals.length > 1) facts.push(`The ${totals.length} models in the mix range from ${amt(Math.min(...totals))} to ${amt(Math.max(...totals))}.`);
   if (d.ens) facts.push(`Across ${d.ens.members.length} ensemble runs, the likely range is ${num(d.ens.lo)}–${amt(d.ens.hi)}.`);
   if (d.ground.depth > 0.1 || d.ground.lost > 0.1) {
     facts.push(`On the ground by midnight: about ${amt(d.ground.depth)}${d.ground.lost > 0.1 ? `, after ${amt(d.ground.lost)} is lost to settling${d.ground.thaw ? ` and ${d.ground.thaw} hour${d.ground.thaw > 1 ? 's' : ''} above freezing` : ''}` : ''}.`);
@@ -216,8 +250,8 @@ function detail(d, i) {
   return `<div class="detail">
     ${snowy ? `<div class="hours" role="img" aria-label="Hourly snowfall, peaking at ${amt(top)} per hour">${bars}</div>
       <div class="ticks"><span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>12 AM</span></div>
-      <p class="note">${d.lead ? 'Hourly snowfall, from NWS amounts for each 6 hours' : 'Hourly snowfall in the mix'}. Tallest bar: ${num(top)} ${unit} in an hour. Point to or tap an hour for its temperature.</p>` : '<p>No snow in the forecast this day.</p>'}
-    <p>${facts.join(' ')}</p>${lakeText}</div>`;
+      <p class="note">${d.lead ? 'Hourly snowfall, from NWS amounts for each 6 hours' : 'Hourly snowfall in the mix'}. Tallest bar: ${num(top)} ${unit} per hour. Point to or tap an hour for its temperature.</p>` : '<p>No snow in the forecast this day.</p>'}
+    <p>${facts.join(' ')}</p>${votes}${lakeText}</div>`;
 }
 
 function renderModels() {
@@ -250,6 +284,8 @@ function renderModels() {
 function renderFoot() {
   const t = new Date(state.raw.fetched).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   $('#foot').innerHTML = `
+    <p>Snow day chances are a rule of thumb, not fitted to real school closings. They weigh snow from 6 PM to the school run, wind chill, NWS alerts and how far north a place is, and don’t know school calendars.
+    Model agreement compares the spread between the ticked models with their average.</p>
     <p>Likely range is the middle 80% of GFS, ECMWF and GEM ensemble runs. It can sit below the mix because those runs are coarser and miss narrow lake bands.
     The lake-effect part is snow that falls while the wind, fetch and temperature contrast favour lake effect; it can include some ordinary storm snow.
     During a winter advisory, watch or warning, the local National Weather Service office’s snowfall forecast replaces the model mix on the days the alert covers. It comes in 6-hour amounts, spread evenly over the hours. The map always shows the models.
@@ -278,7 +314,7 @@ function renderAll() {
   if (now?.temp != null && now.date === today.date && today.hi != null) {
     today.hi = Math.max(today.hi, now.temp); today.lo = Math.min(today.lo, now.temp);
   }
-  renderHero(); renderDays(); renderModels(); renderFoot(); renderControls(); renderMap();
+  renderHero(); renderOutlook(); renderDays(); renderModels(); renderFoot(); renderControls(); renderMap();
 }
 
 // ---------- map ----------
