@@ -96,7 +96,8 @@ def build(target, live_site):
     os.makedirs(target)  # fails rather than overwrite an existing folder
     with open(os.path.join(target, "index.html"), "w", encoding="utf-8") as f:
         f.write(single_page())
-    shutil.copy(os.path.join(ROOT, "manifest.webmanifest"), target)
+    for name in ("manifest.webmanifest", "sw.js"):
+        shutil.copy(os.path.join(ROOT, name), target)
     shutil.copytree(os.path.join(ROOT, "icons"), os.path.join(target, "icons"))
     os.makedirs(os.path.join(target, "js"))
     shutil.copy(TEMPS, os.path.join(target, "js"))  # only read by the next build, above

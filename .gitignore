@@ -2,3 +2,9 @@ _site/
 __pycache__/
 .DS_Store
 .claude/
+
+# Phone alerts: the private key must never be published
+alerts-private-key.txt
+alerts-state/
+alerts-messages.json
+.venv/

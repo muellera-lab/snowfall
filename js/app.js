@@ -401,6 +401,7 @@ function stop() { clearInterval(state.timer); state.timer = null; renderControls
 // ---------- loading ----------
 function setAlerts(alerts) {
   state.alerts = alerts;
+  renderAlertSetup();
   if (alerts) state.knownAlerts = alerts; // after a failed check, keep using the last known ones
   renderAlerts();
 }
@@ -568,6 +569,41 @@ for (const type of ['pointerleave', 'pointercancel', 'focusout']) $('#drift').ad
 $('#drift').addEventListener('focusin', e => { // keyboard: the depth at the end of that day
   if (e.target.matches(':focus-visible')) showDriftTip(+e.target.dataset.drift * 24 + 23);
 });
+
+// ---------- phone alerts ----------
+async function renderAlertSetup() {
+  const p = $('#alertsetup'), here = samePlace(state.place, HOME);
+  const status = here && canPush ? await alertStatus().catch(() => 'off') : null;
+  p.hidden = !status;
+  p.innerHTML = { off: '<button type="button" class="link">Turn on alerts</button> to hear about changes on this device.',
+    on: 'Alerts are set up on this device. <button type="button" class="link">Show code</button>',
+    changed: 'This device’s alert code has changed, so notifications have stopped. <button type="button" class="link">Set up again</button>' }[status] ?? '';
+}
+$('#alertsetup').addEventListener('click', e => {
+  if (!e.target.closest('button')) return;
+  $('#alertmsg').textContent = ''; $('#alertcode').hidden = true; $('#alertgo').hidden = false;
+  $('#alertbox').showModal();
+  if (Notification.permission === 'granted') $('#alertgo').click();
+});
+$('#alertgo').addEventListener('click', async () => {
+  $('#alertgo').disabled = true; $('#alertmsg').textContent = 'Setting up…';
+  try {
+    const code = await signUp();
+    $('#alertcode textarea').value = code; $('#alertcode a').href = ALERT_SECRETS;
+    $('#alertcode').hidden = false; $('#alertgo').hidden = true; $('#alertmsg').textContent = '';
+  } catch (e) {
+    $('#alertmsg').textContent = /blocked/.test(e.message) ? e.message : 'This browser couldn’t sign up for notifications. Try Chrome or Samsung Internet on your phone.';
+  }
+  $('#alertgo').disabled = false;
+});
+$('#copycode').addEventListener('click', async () => {
+  const box = $('#alertcode textarea');
+  box.select();
+  try { await navigator.clipboard.writeText(box.value); } catch { document.execCommand('copy'); }
+  save('alertcode', box.value); $('#alertmsg').textContent = 'Copied.'; renderAlertSetup();
+});
+$('#alertclose').addEventListener('click', () => $('#alertbox').close());
+
 Scene.init();
 renderControls();
 load(state.place);
