@@ -61,6 +61,19 @@ def saved_date(text):
     return m[1] if m and m[2].count(",") == CELLS - 1 else ""
 
 
+def version():
+    """Such as 'Version 1.23 · Dec 16, 2026': the number of saved changes, and the date of the last one."""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=True, text=True).stdout.strip()
+    try:
+        if git("rev-parse", "--is-shallow-repository") != "false":
+            raise ValueError("the full history is needed to count changes")
+        return f"Version 1.{int(git('rev-list', '--count', 'HEAD'))} · {git('log', '-1', '--format=%cd', '--date=format:%b %d, %Y')}"
+    except (subprocess.SubprocessError, OSError, ValueError) as e:
+        print(f"No version number: {e}")
+        return ""
+
+
 def single_page():
     """index.html with our own scripts and styles inside it, so the page can't load with a file missing or out of date."""
     def read(name):
@@ -75,8 +88,9 @@ def single_page():
 
     page, styles = re.subn(r'<link rel="stylesheet" href="style\.css">', lambda m: f"<style>\n{read('style.css')}</style>", read("index.html"))
     page, scripts = re.subn(r'<script src="(js/[\w-]+\.js)"></script>', script, page)
-    if styles != 1 or not scripts or 'src="js/' in page:
-        raise ValueError("index.html doesn't have the expected script and style tags")
+    page, versions = re.subn(r'(<p id="version">)[^<]*', lambda m: m[1] + version(), page)
+    if styles != 1 or versions != 1 or not scripts or 'src="js/' in page:
+        raise ValueError("index.html doesn't have the expected script, style and version tags")
     return page
 
 

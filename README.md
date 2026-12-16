@@ -37,6 +37,8 @@ On the phone, open the site and choose **Add to Home Screen**.
 
 **Snow on the ground** (`js/snowpack.js`) is simulated hourly from the mix, starting from the models' current snow depth. Dry-hour melt uses the [USDA NRCS degree-day method](https://mail.irrigationtoolbox.com/NEH/Part630_Hydrology/H_210_630_11.pdf) at its default 2.74 mm/°C-day (0.06 in/°F-day). Rainy hours use the US Army Corps of Engineers EM 1110-2-1406 rain-on-snow equation. Settling moves density toward 300 kg/m³ at 1% an hour. Sunshine, drifting and warm ground are left out.
 
+**Version number:** the bottom of the published page shows `1.` plus the number of commits, so it goes up with every update. `serve.py --build` adds it; the copy on your own computer says "Local copy".
+
 **Phone alerts:** a small Cloudflare Worker (`alerts/worker.js`, settings in `wrangler.jsonc`) checks Solon's winter alerts every 5 minutes, and notifies signed-up devices when one is issued, replaced, ended early, or changes its amount or times. Connect this repository to a Worker named `snowfall` in the Cloudflare dashboard and it redeploys on every push. It makes and keeps its own signing key, so there are no secrets to set. Its address goes in `ALERT_SERVICE` in `js/alerts.js`; opening that address shows the last check.
 
 **Limits:** Open-Meteo's free service is for non-commercial use, with about 10,000 calls a day. Each new map area uses roughly 300, and results are cached for 3 hours.

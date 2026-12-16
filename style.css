@@ -176,6 +176,7 @@ td.na { background: none; color: var(--dim); } td.tot { background: none; font-s
 .off td { opacity: .35; } td.lead { box-shadow: inset 0 0 0 2px var(--ink); font-weight: 700; }
 label { display: flex; align-items: center; gap: 10px; cursor: pointer; } input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--snow); }
 footer { margin-top: 40px; font-size: 14px; color: var(--dim); } footer p { max-width: 90ch; }
+#version { margin: 28px 0 0; text-align: center; font-size: 12px; color: var(--dim); }
 
 /* Foldables opened up, and small tablets: keep list and map side by side, with tighter rows. */
 @media (min-width: 660px) and (max-width: 1000px) {
