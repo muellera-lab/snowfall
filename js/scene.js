@@ -1,6 +1,7 @@
 // The header landscape. It is drawn from the forecast, not decoration alone:
 // the drift is the estimated snow on the ground each hour, with its lake-effect part in teal.
 // The dashed line is all the snow that has fallen, so the gap is what melted or settled. Flakes fall only over days with snow, and they lean with the wind.
+// In Florida, stunned iguanas fall instead, over days that get colder than 45°F.
 const Scene = {
   days: [], flakes: [], grow: 1, frame: 0, visible: true,
   calm: matchMedia('(prefers-reduced-motion: reduce)'),
@@ -28,7 +29,7 @@ const Scene = {
     document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = this.sky[0]; });
   },
 
-  // days: [{ snow, lake, dir }], pack: hourly { depth, lake, fallen }, all cm.
+  // days: [{ snow, lake, dir, iguanas }], pack: hourly { depth, lake, fallen }, all cm.
   // animate: let the drift rise from nothing.
   set(days, pack, hour, animate) {
     this.days = days;
@@ -68,7 +69,9 @@ const Scene = {
   seed() {
     const total = this.days.reduce((s, d) => s + d.snow, 0);
     const n = total < 0.1 ? 0 : Math.round(Math.min(this.W / 4.5, 40 + total * 9));
-    this.flakes = Array.from({ length: n }, () => this.flake(true));
+    this.cold = this.days.map((d, i) => d.iguanas ? i : -1).filter(i => i >= 0);
+    this.flakes = this.cold.length ? Array.from({ length: Math.ceil(this.cold.length * Math.max(0.8, this.W / 900)) }, () => this.iguana(true))
+      : Array.from({ length: n }, () => this.flake(true));
     // Pines stand behind the drift and get buried as it deepens. Fixed pseudo-random layout.
     const rnd = i => { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
     this.pines = Array.from({ length: Math.ceil(this.W / 46) }, (_, i) => ({
@@ -88,6 +91,38 @@ const Scene = {
       lake: Math.random() < d.lake / (d.snow || 1), p: Math.random() * 6.3 };
   },
 
+  iguana(anywhere) {
+    const size = 15 + Math.random() * 9, day = this.cold[Math.floor(Math.random() * this.cold.length)];
+    const x = Math.max(size, Math.min(this.W - size, (day + Math.random()) / this.days.length * this.W));
+    return { iguana: true, x, y: anywhere ? Math.random() * this.surface(x) : -size - Math.random() * 160, size, v: 60 + size * 2.5,
+      turn: Math.random() * 6.3, spin: (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random()), flip: Math.random() < 0.5 ? -1 : 1, rest: 0 };
+  },
+
+  // Side view, facing right, about two sizes long with the tail.
+  drawIguana(f) {
+    const c = this.ctx, s = f.size / 10;
+    c.save();
+    c.translate(f.x, f.y); c.rotate(f.turn); c.scale(s * f.flip, s);
+    c.lineCap = c.lineJoin = 'round';
+    c.strokeStyle = '#5f9e3c'; c.lineWidth = 1.5; // legs, stiff with cold
+    c.beginPath();
+    for (const [x, foot] of [[-3.2, -5], [-1.8, -2.6], [2.4, 1.6], [3.6, 4.6]]) { c.moveTo(x, 1); c.lineTo(foot, 4.6); c.lineTo(foot + 1.3, 5); }
+    c.stroke();
+    c.fillStyle = '#86c754';
+    c.beginPath(); // tail, body and head in one outline
+    c.moveTo(-15, 2.6); c.quadraticCurveTo(-9, -1.6, -4, -2); c.quadraticCurveTo(0, -3.4, 4, -2.2);
+    c.quadraticCurveTo(6, -4, 8.4, -2.8); c.quadraticCurveTo(10.6, -1.6, 10, -0.4); c.quadraticCurveTo(8.4, 0.6, 6.6, 0.4);
+    c.quadraticCurveTo(6.6, 2.6, 5.2, 2.4); c.quadraticCurveTo(0, 3.4, -4, 1.8); c.quadraticCurveTo(-9, 0.6, -15, 2.6);
+    c.fill();
+    c.strokeStyle = '#4b7f2f'; c.lineWidth = 0.9; // tail bands
+    c.beginPath(); for (const [x, y] of [[-11.5, 0.3], [-9, -0.6], [-6.6, -1.2]]) { c.moveTo(x, y); c.lineTo(x + 0.2, y + 1.7); } c.stroke();
+    c.fillStyle = '#e9a23b'; // crest
+    c.beginPath(); for (let k = 0; k < 6; k++) { const x = -4 + k * 1.6, y = -2 - Math.sin((k + 0.5) / 6 * 3.1) * 0.8; c.moveTo(x, y + 0.3); c.lineTo(x + 0.3, y - 1.9); c.lineTo(x + 1.5, y + 0.2); } c.fill();
+    c.strokeStyle = '#17300f'; c.lineWidth = 0.6; // eye, out cold
+    c.beginPath(); c.moveTo(7.4, -2.3); c.lineTo(8.6, -1.1); c.moveTo(8.6, -2.3); c.lineTo(7.4, -1.1); c.stroke();
+    c.restore();
+  },
+
   run() {
     cancelAnimationFrame(this.frame);
     this.last = 0;
@@ -101,6 +136,13 @@ const Scene = {
     if (!this.calm.matches) {
       for (let i = 0; i < this.flakes.length; i++) {
         const f = this.flakes[i];
+        if (f.iguana) {
+          const ground = this.surface(f.x) - f.size * 0.2;
+          if (f.y < ground) { f.y = Math.min(ground, f.y + f.v * dt); f.turn += f.spin * dt; }
+          else { f.turn = Math.PI; f.rest += dt; } // lands on its back and lies there a moment
+          if (f.rest > 2.5) this.flakes[i] = this.iguana(false);
+          continue;
+        }
         f.y += f.v * dt; f.x += (f.vx + Math.sin(t / 900 + f.p) * 7) * dt;
         if (f.y > this.surface(f.x)) this.flakes[i] = this.flake(false);
       }
@@ -157,6 +199,7 @@ const Scene = {
     const xmas = state.days.findIndex(d => d.date.endsWith('-12-25'));
     if (xmas >= 0 && this.days.length) this.christmasTree((xmas + 0.5) / this.days.length * this.W, base);
     for (const f of this.flakes) {
+      if (f.iguana) continue; // drawn last, in front of the drift
       c.globalAlpha = f.a * Math.max(0.35, Math.min(1, f.y / base)); // fainter behind the text
       c.fillStyle = f.lake ? '#9ff0dd' : '#ffffff';
       c.beginPath(); c.arc(f.x, f.y, f.r, 0, 6.3); c.fill();
@@ -173,5 +216,11 @@ const Scene = {
     c.fillStyle = snow; this.drift('depth');
     c.fillStyle = '#7fd8c5'; this.drift('lake');
     c.fillStyle = '#e3edf5'; c.fillRect(0, base, this.W, this.ledge + 1);
+    for (const f of this.flakes) {
+      if (!f.iguana) continue;
+      c.globalAlpha = Math.max(0.35, Math.min(1, f.y / base)) * Math.min(1, (2.5 - f.rest) * 2); // fainter behind the text
+      this.drawIguana(f);
+    }
+    c.globalAlpha = 1;
   },
 };

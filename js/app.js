@@ -118,7 +118,8 @@ function showDriftTip(h) {
 function hideDriftTip() { $('#drifttip').hidden = true; }
 function renderScene() {
   const hourNow = new Date(Date.now() + state.raw.utc_offset_seconds * 1000).getUTCHours();
-  const days = state.days.map(d => ({ snow: d.snow ?? 0, lake: Math.min(d.lake, d.snow ?? 0), dir: d.setup.detail?.dir ?? null }));
+  const days = state.days.map(d => ({ snow: d.snow ?? 0, lake: Math.min(d.lake, d.snow ?? 0), dir: d.setup.detail?.dir ?? null,
+    iguanas: inFlorida(state.place) && d.lo != null && d.lo * 1.8 + 32 < 45 })); // when iguanas start dropping out of trees
   const key = `${state.place.lat},${state.place.lon}`, data = JSON.stringify([key, hourNow, days, state.pack]);
   if (data !== Scene.data) Scene.set(days, state.pack, hourNow, key !== sceneKey);
   Scene.data = data; sceneKey = key;
