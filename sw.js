@@ -5,7 +5,7 @@ self.addEventListener('push', e => {
   let m = {};
   try { m = e.data.json(); } catch { /* show the general message below */ }
   e.waitUntil(self.registration.showNotification(m.title || 'Winter alert update', {
-    body: m.body || 'Open Driftcast for the details.', tag: m.tag || 'alert', renotify: true, icon: 'icons/icon-192.png',
+    body: m.body || 'Open SnowFall for the details.', tag: m.tag || 'alert', renotify: true, icon: 'icons/icon-192.png',
   }));
 });
 self.addEventListener('notificationclick', e => {

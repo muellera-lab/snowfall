@@ -1,4 +1,4 @@
-// Driftcast's phone alert service, run by Cloudflare. It keeps the list of signed-up devices, checks
+// SnowFall's phone alert service, run by Cloudflare. It keeps the list of signed-up devices, checks
 // the National Weather Service every 5 minutes and notifies those devices when a winter alert changes.
 import { DurableObject } from 'cloudflare:workers';
 import { PLACE, POINT, compare, readAlerts } from './changes.js';
@@ -24,7 +24,7 @@ export default {
     if (request.method === 'GET' && path === '/key') return reply([200, { key: await service(env).publicKey() }]);
     if (request.method === 'GET' && path === '/') return reply([200, await service(env).status()]);
     if (request.method !== 'POST' || !['/on', '/off'].includes(path)) return reply([404, { error: 'Not found' }]);
-    if (!ORIGINS.includes(origin)) return reply([403, { error: 'Use Driftcast to change alerts' }]);
+    if (!ORIGINS.includes(origin)) return reply([403, { error: 'Use SnowFall to change alerts' }]);
     const body = await request.text();
     let device = null;
     try { if (body.length < 4000) device = JSON.parse(body); } catch { /* rejected below */ }
@@ -59,7 +59,7 @@ export class Alerts extends DurableObject {
     const id = `device:${endpoint}`, device = { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };
     if (!await this.store.get(id)) {
       if ((await this.store.list({ prefix: 'device:' })).size >= MOST_DEVICES) return [503, { error: 'Full' }];
-      const hello = { title: 'Driftcast alerts are on', body: `You’ll hear about changes to ${PLACE}’s winter alerts here.`, tag: 'hello' };
+      const hello = { title: 'SnowFall alerts are on', body: `You’ll hear about changes to ${PLACE}’s winter alerts here.`, tag: 'hello' };
       if (await push(device, hello, await this.keys(), SITE) !== 'sent') return [502, { error: 'Not delivered' }];
     }
     await this.store.put(id, device);
