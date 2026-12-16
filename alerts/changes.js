@@ -1,7 +1,7 @@
 // Reads National Weather Service winter alerts and describes what changed since the last check.
 export const PLACE = 'Solon', POINT = '41.3898,-81.4412', ZONE = 'America/New_York';
 // Same alerts as WINTER_ALERT in js/nws.js.
-const WINTER = /^(Winter Storm|Winter Weather|Blizzard|Lake Effect Snow|Heavy Snow|Ice Storm)\b/;
+export const WINTER = /^(Winter Storm|Winter Weather|Blizzard|Lake Effect Snow|Heavy Snow|Ice Storm)\b/;
 const WORDS = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
 const NUMBER = `(?:\\d+(?:\\.\\d+)?|${WORDS.join('|')})`;
 

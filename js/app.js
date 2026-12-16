@@ -133,6 +133,14 @@ function renderScene() {
 // NWS text is hard-wrapped at about 70 characters. Rejoin lines, keeping paragraphs and bullets.
 const unwrap = t => String(t ?? '').replace(/([^\n])\n(?=[^\n*\-•])/g, '$1 ').trim();
 
+// Days expecting more than 6 inches. alerts/forecast.js sends the matching notification.
+function renderBigSnow() {
+  const big = state.days.map((d, i) => [d, i]).filter(([d]) => d.snow != null && Math.round(d.snow / 2.54 * 10) / 10 > 6);
+  $('#bigsnow').innerHTML = big.length ? `<section class="alert big"><h2>Over ${state.unit === 'in' ? '6 in' : '15 cm'} of snow expected</h2>
+    <ul>${big.map(([d, i]) => `<li><span>${i === 0 ? 'Today' : fmtDate(d.date, { weekday: 'long', month: 'short', day: 'numeric' })}</span> <b>${amt(d.snow)}</b></li>`).join('')}</ul>
+    <p class="src">From this app’s forecast, not an official alert.${big.some(([, i]) => i > 6) ? ' More than a week out it may change a lot.' : ''}</p></section>` : '';
+}
+
 function renderAlerts() {
   const box = $('#alerts'), country = (state.place.region || '').split(', ').pop();
   const open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.id));
@@ -330,7 +338,7 @@ function renderAll() {
   if (now?.temp != null && now.date === today.date && today.hi != null) {
     today.hi = Math.max(today.hi, now.temp); today.lo = Math.min(today.lo, now.temp);
   }
-  renderHero(); renderOutlook(); renderDays(); renderModels(); renderFoot(); renderControls(); renderMap();
+  renderHero(); renderBigSnow(); renderOutlook(); renderDays(); renderModels(); renderFoot(); renderControls(); renderMap();
 }
 
 // ---------- map ----------
@@ -576,9 +584,9 @@ function renderAlertSetup(message = '') {
   p.hidden = !canPush || !samePlace(state.place, HOME);
   if (p.hidden) return;
   const on = saved('alertson', 0) && Notification.permission === 'granted';
-  p.innerHTML = `${on ? 'Winter alert notifications are on for this device.' : 'Get a notification when a winter alert for Solon is issued, changes or ends early.'}
+  p.innerHTML = `${on ? 'Notifications are on for this device.' : 'Get a notification when a winter alert for Solon changes, or a day is expected to get over 6 inches of snow.'}
     <button type="button" class="link">${on ? 'Turn off' : 'Turn on alerts'}</button> <span role="status">${esc(message)}</span>
-    <small>Checked every 5 minutes. Keep your phone’s emergency alerts on too.</small>`;
+    <small>Alerts are checked every 5 minutes and the forecast every hour. Keep your phone’s emergency alerts on too.</small>`;
 }
 $('#alertsetup').addEventListener('click', async e => {
   const button = e.target.closest('button');

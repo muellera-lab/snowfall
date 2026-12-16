@@ -23,7 +23,7 @@ On the phone, open the site and choose **Add to Home Screen**.
 | `js/map.js` | Shaded snowfall map |
 | `js/scene.js` | Snow scene at the top, drawn from the forecast |
 | `js/app.js` | Interface. `HOME`, near the top, sets the place the app opens on |
-| `alerts/`, `wrangler.jsonc` | Cloudflare service that checks winter alerts and sends notifications |
+| `alerts/`, `wrangler.jsonc` | Cloudflare service that checks winter alerts and the forecast, and sends notifications |
 | `js/alerts.js`, `sw.js` | Signing a device up and showing notifications |
 | `js/lake-mask.js` | Which grid cells are which lake |
 
@@ -39,6 +39,6 @@ On the phone, open the site and choose **Add to Home Screen**.
 
 **Version number:** the bottom of the published page shows `1.` plus the number of commits, so it goes up with every update. `serve.py --build` adds it; the copy on your own computer says "Local copy".
 
-**Phone alerts:** a small Cloudflare Worker (`alerts/worker.js`, settings in `wrangler.jsonc`) checks Solon's winter alerts every 5 minutes, and notifies signed-up devices when one is issued, replaced, ended early, or changes its amount or times. Connect this repository to a Worker named `snowfall` in the Cloudflare dashboard and it redeploys on every push. It makes and keeps its own signing key, so there are no secrets to set. Its address goes in `ALERT_SERVICE` in `js/alerts.js`; opening that address shows the last check.
+**Phone alerts:** a small Cloudflare Worker (`alerts/worker.js`, settings in `wrangler.jsonc`) checks Solon's winter alerts every 5 minutes, and notifies signed-up devices when one is issued, replaced, ended early, or changes its amount or times. Every hour it also works out the next 15 days' snow the way the app does (`alerts/forecast.js`), and sends one notification for each day expected to get over 6 inches; a day can trigger again only after dropping to 4 inches or less. The app shows the same days in a banner, for any place. Connect this repository to a Worker named `snowfall` in the Cloudflare dashboard and it redeploys on every push. It makes and keeps its own signing key, so there are no secrets to set. Its address goes in `ALERT_SERVICE` in `js/alerts.js`; opening that address shows the last check.
 
 **Limits:** Open-Meteo's free service is for non-commercial use, with about 10,000 calls a day. Each new map area uses roughly 300, and results are cached for 3 hours.
