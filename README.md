@@ -23,7 +23,8 @@ On the phone, open the site and choose **Add to Home Screen**.
 | `js/map.js` | Shaded snowfall map |
 | `js/scene.js` | Snow scene at the top, drawn from the forecast |
 | `js/app.js` | Interface. `HOME`, near the top, sets the place the app opens on |
-| `alerts.py`, `js/alerts.js`, `sw.js` | Phone notifications for winter alerts |
+| `alerts/`, `wrangler.jsonc` | Cloudflare service that checks winter alerts and sends notifications |
+| `js/alerts.js`, `sw.js` | Signing a device up and showing notifications |
 | `js/lake-mask.js` | Which grid cells are which lake |
 
 **The mix** is a plain average of the ticked models that reach that day. Regional models stop after 2–11 days, so later days rest on fewer models.
@@ -36,6 +37,6 @@ On the phone, open the site and choose **Add to Home Screen**.
 
 **Snow on the ground** (`js/snowpack.js`) is simulated hourly from the mix, starting from the models' current snow depth. Dry-hour melt uses the [USDA NRCS degree-day method](https://mail.irrigationtoolbox.com/NEH/Part630_Hydrology/H_210_630_11.pdf) at its default 2.74 mm/°C-day (0.06 in/°F-day). Rainy hours use the US Army Corps of Engineers EM 1110-2-1406 rain-on-snow equation. Settling moves density toward 300 kg/m³ at 1% an hour. Sunshine, drifting and warm ground are left out.
 
-**Phone alerts:** `.github/workflows/alerts.yml` checks Solon's winter alerts about every 10 minutes from October to May, and notifies phones when one is issued, replaced, ended early, or changes its amount or times. It needs two repository secrets: `ALERT_PRIVATE_KEY` (made on the owner's Mac in `alerts-private-key.txt`, which git ignores) and `ALERT_DEVICE_1` (the code from **Turn on alerts** in the app; `_2` and `_3` add devices). Running the workflow by hand sends a test. GitHub may start runs late, and turns schedules off after 60 days without repository activity.
+**Phone alerts:** a small Cloudflare Worker (`alerts/worker.js`, settings in `wrangler.jsonc`) checks Solon's winter alerts every 5 minutes, and notifies signed-up devices when one is issued, replaced, ended early, or changes its amount or times. Connect this repository to a Worker named `snowfall` in the Cloudflare dashboard and it redeploys on every push. It makes and keeps its own signing key, so there are no secrets to set. Its address goes in `ALERT_SERVICE` in `js/alerts.js`; opening that address shows the last check.
 
 **Limits:** Open-Meteo's free service is for non-commercial use, with about 10,000 calls a day. Each new map area uses roughly 300, and results are cached for 3 hours.

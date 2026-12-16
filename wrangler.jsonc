@@ -1,0 +1,12 @@
+// Cloudflare settings for the phone alert service in alerts/worker.js.
+// Cloudflare redeploys it on every push. The name must match the Worker's name in the dashboard.
+{
+  "name": "snowfall",
+  "main": "alerts/worker.js",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "durable_objects": { "bindings": [{ "name": "ALERTS", "class_name": "Alerts" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Alerts"] }],
+  "observability": { "enabled": true }
+}

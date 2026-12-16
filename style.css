@@ -93,11 +93,7 @@ main { max-width: 1280px; margin: auto; padding: 32px 24px 48px; }
 .alert summary { cursor: pointer; } .alert p { white-space: pre-line; max-width: 70ch; overflow-wrap: anywhere; }
 .alert .accum { display: block; margin-top: 4px; }
 #alertsetup { margin: -12px 0 28px; font-size: 15px; color: var(--dim); }
-#alertbox { width: min(520px, calc(100vw - 24px)); padding: 22px; border: 0; border-radius: 16px; background: var(--bg); color: var(--ink); }
-#alertbox::backdrop { background: rgb(4 14 30 / .6); } #alertbox h2 { font-size: 22px; } #alertbox ol { padding-left: 20px; } #alertbox li { margin: 10px 0; } #alertbox a { color: var(--accent); }
-#alertbox textarea { display: block; box-sizing: border-box; width: 100%; margin: 8px 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; font: 13px ui-monospace, monospace; resize: none; }
-#alertbox button { min-height: 42px; padding: 0 18px; border: 1px solid var(--line); border-radius: 21px; background: var(--panel); color: inherit; } #alertgo { background: var(--ink) !important; color: var(--bg) !important; }
-.dialogbtns { display: flex; gap: 10px; margin-top: 16px; }
+#alertsetup small { display: block; margin-top: 2px; font-size: 13px; }
 #outlook { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; margin-bottom: 32px; }
 #outlook[hidden] { display: none; }
 .card { background: var(--panel); border-radius: 14px; padding: 16px 18px; }

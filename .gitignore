@@ -3,8 +3,6 @@ __pycache__/
 .DS_Store
 .claude/
 
-# Phone alerts: the private key must never be published
+# Left over from the first version of phone alerts; never publish it
 alerts-private-key.txt
-alerts-state/
-alerts-messages.json
-.venv/
+.wrangler/

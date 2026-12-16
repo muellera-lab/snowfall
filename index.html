@@ -94,19 +94,6 @@
   </div>
 </main>
 
-<dialog id="alertbox" aria-labelledby="alerthead">
-  <h2 id="alerthead">Winter alerts on this device</h2>
-  <p>Get a notification when the National Weather Service issues, changes or ends a winter alert for Solon. Checks run about every 10 minutes and can be late, so keep your phone’s emergency alerts on.</p>
-  <p id="alertmsg" role="status"></p>
-  <div id="alertcode" hidden>
-    <ol>
-      <li>Copy this device’s code. Treat it like a password.<textarea readonly rows="3" aria-label="This device’s code"></textarea><button type="button" id="copycode">Copy code</button></li>
-      <li>Open <a target="_blank" rel="noopener">your repository’s secrets</a>. Only Driftcast’s owner can.</li>
-      <li>Name it <b>ALERT_DEVICE_1</b>, paste the code as the secret, and save. Use ALERT_DEVICE_2 or 3 for more devices.</li>
-    </ol>
-  </div>
-  <div class="dialogbtns"><button type="button" id="alertgo">Turn on</button><button type="button" id="alertclose">Close</button></div>
-</dialog>
 
 <script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js" integrity="sha256-B+bKcaW22DWnw4A/tITwpuXw3L+hMUB2Zu256TFlZPk=" crossorigin=""></script>
 <script src="js/lake-mask.js"></script>

@@ -571,38 +571,27 @@ $('#drift').addEventListener('focusin', e => { // keyboard: the depth at the end
 });
 
 // ---------- phone alerts ----------
-async function renderAlertSetup() {
-  const p = $('#alertsetup'), here = samePlace(state.place, HOME);
-  const status = here && canPush ? await alertStatus().catch(() => 'off') : null;
-  p.hidden = !status;
-  p.innerHTML = { off: '<button type="button" class="link">Turn on alerts</button> to hear about changes on this device.',
-    on: 'Alerts are set up on this device. <button type="button" class="link">Show code</button>',
-    changed: 'This device’s alert code has changed, so notifications have stopped. <button type="button" class="link">Set up again</button>' }[status] ?? '';
+function renderAlertSetup(message = '') {
+  const p = $('#alertsetup');
+  p.hidden = !canPush || !samePlace(state.place, HOME);
+  if (p.hidden) return;
+  const on = saved('alertson', 0) && Notification.permission === 'granted';
+  p.innerHTML = `${on ? 'Winter alert notifications are on for this device.' : 'Get a notification when a winter alert for Solon is issued, changes or ends early.'}
+    <button type="button" class="link">${on ? 'Turn off' : 'Turn on alerts'}</button> <span role="status">${esc(message)}</span>
+    <small>Checked every 5 minutes. Keep your phone’s emergency alerts on too.</small>`;
 }
-$('#alertsetup').addEventListener('click', e => {
-  if (!e.target.closest('button')) return;
-  $('#alertmsg').textContent = ''; $('#alertcode').hidden = true; $('#alertgo').hidden = false;
-  $('#alertbox').showModal();
-  if (Notification.permission === 'granted') $('#alertgo').click();
-});
-$('#alertgo').addEventListener('click', async () => {
-  $('#alertgo').disabled = true; $('#alertmsg').textContent = 'Setting up…';
-  try {
-    const code = await signUp();
-    $('#alertcode textarea').value = code; $('#alertcode a').href = ALERT_SECRETS;
-    $('#alertcode').hidden = false; $('#alertgo').hidden = true; $('#alertmsg').textContent = '';
-  } catch (e) {
-    $('#alertmsg').textContent = /blocked/.test(e.message) ? e.message : 'This browser couldn’t sign up for notifications. Try Chrome or Samsung Internet on your phone.';
+$('#alertsetup').addEventListener('click', async e => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  const off = button.textContent === 'Turn off';
+  button.disabled = true; $('#alertsetup [role=status]').textContent = off ? 'Turning off…' : 'Turning on…';
+  let message = '';
+  try { await (off ? turnOffAlerts() : turnOnAlerts()); } catch (error) {
+    message = error.message === 'blocked' ? 'Notifications are blocked. Allow them for this site in your browser’s settings, then try again.' : 'That didn’t work. Try again in a minute.';
   }
-  $('#alertgo').disabled = false;
+  renderAlertSetup(message);
 });
-$('#copycode').addEventListener('click', async () => {
-  const box = $('#alertcode textarea');
-  box.select();
-  try { await navigator.clipboard.writeText(box.value); } catch { document.execCommand('copy'); }
-  save('alertcode', box.value); $('#alertmsg').textContent = 'Copied.'; renderAlertSetup();
-});
-$('#alertclose').addEventListener('click', () => $('#alertbox').close());
+renewAlerts();
 
 Scene.init();
 renderControls();
