@@ -315,7 +315,7 @@ function renderFoot() {
     During a winter advisory, watch or warning, the local National Weather Service office’s snowfall forecast replaces the model mix on the days the alert covers. It comes in 6-hour amounts, spread evenly over the hours. The map always shows the models.
     Snow on the ground is this app’s estimate, run hour by hour with the models’ temperature, rain and wind. It uses the USDA degree-day melt rate, the US Army Corps of Engineers rain-on-snow formula and a standard settling rate. It leaves out sunshine, drifting, shoveling and warm ground, which melts early-season snow faster.
     ${state.live ? `Lake temperatures: NOAA analysis for ${fmtDate(state.live.date, { month: 'short', day: 'numeric' })}.` : 'Lake temperatures: seasonal averages, because no recent NOAA analysis is available.'}</p>
-    <p>Updated ${t}. Data from <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), <a href="https://coastwatch.glerl.noaa.gov/">NOAA GLERL</a> and the <a href="https://www.weather.gov/">National Weather Service</a>. For travel and safety decisions, rely on official forecasts and warnings.</p>`;
+    <p>Updated ${t}. Data from <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), <a href="https://coastwatch.glerl.noaa.gov/">NOAA GLERL</a> and the <a href="https://www.weather.gov/">National Weather Service</a>. ${canPush ? 'The bell turns on notifications for Solon; they can be late. ' : ''}For travel and safety decisions, rely on official forecasts and warnings.</p>`;
 }
 
 function renderControls() {
@@ -409,7 +409,6 @@ function stop() { clearInterval(state.timer); state.timer = null; renderControls
 // ---------- loading ----------
 function setAlerts(alerts) {
   state.alerts = alerts;
-  renderAlertSetup();
   if (alerts) state.knownAlerts = alerts; // after a failed check, keep using the last known ones
   renderAlerts();
 }
@@ -579,26 +578,28 @@ $('#drift').addEventListener('focusin', e => { // keyboard: the depth at the end
 });
 
 // ---------- phone alerts ----------
-function renderAlertSetup(message = '') {
-  const p = $('#alertsetup');
-  p.hidden = !canPush || !samePlace(state.place, HOME);
-  if (p.hidden) return;
-  const on = saved('alertson', 0) && Notification.permission === 'granted';
-  p.innerHTML = `${on ? 'Notifications are on for this device.' : 'Get a notification when a winter alert for Solon changes, or a day is expected to get over 6 inches of snow.'}
-    <button type="button" class="link">${on ? 'Turn off' : 'Turn on alerts'}</button> <span role="status">${esc(message)}</span>
-    <small>Alerts are checked every 5 minutes and the forecast every hour. Keep your phone’s emergency alerts on too.</small>`;
+const alertsOn = () => !!saved('alertson', 0) && Notification.permission === 'granted';
+function renderBell() {
+  const bell = $('#bell');
+  bell.hidden = !canPush;
+  if (bell.hidden) return;
+  bell.setAttribute('aria-pressed', alertsOn());
+  bell.title = `Snow notifications for Solon are ${alertsOn() ? 'on' : 'off'}`;
 }
-$('#alertsetup').addEventListener('click', async e => {
-  const button = e.target.closest('button');
-  if (!button) return;
-  const off = button.textContent === 'Turn off';
-  button.disabled = true; $('#alertsetup [role=status]').textContent = off ? 'Turning off…' : 'Turning on…';
-  let message = '';
-  try { await (off ? turnOffAlerts() : turnOnAlerts()); } catch (error) {
-    message = error.message === 'blocked' ? 'Notifications are blocked. Allow them for this site in your browser’s settings, then try again.' : 'That didn’t work. Try again in a minute.';
+$('#bell').addEventListener('click', async () => {
+  const bell = $('#bell'), status = $('#status'), off = alertsOn();
+  let message;
+  bell.disabled = true; status.textContent = `Turning notifications ${off ? 'off' : 'on'}…`;
+  try {
+    await (off ? turnOffAlerts() : turnOnAlerts());
+    message = off ? 'Notifications are off.' : 'Notifications are on for Solon’s winter alerts and days over 6 inches.';
+  } catch (error) {
+    message = error.message === 'blocked' ? 'Notifications are blocked. Allow them for this site in your browser’s settings, then try again.' : 'Notifications didn’t change. Try again in a minute.';
   }
-  renderAlertSetup(message);
+  bell.disabled = false; status.textContent = message; renderBell();
+  setTimeout(() => { if (status.textContent === message) status.textContent = ''; }, 8000);
 });
+renderBell();
 renewAlerts();
 
 Scene.init();

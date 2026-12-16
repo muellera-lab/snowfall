@@ -32,9 +32,14 @@
   <button id="closesearch" class="round" type="button" aria-label="Close search">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
   </button>
-  <button id="locate" type="button">Use my location</button>
+  <button id="locate" type="button" aria-label="Use my location"><span>Use my location</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2.5V6M12 18v3.5M2.5 12H6M18 12h3.5"/></svg>
+  </button>
   <button id="refresh" type="button" aria-label="Refresh"><span>Refresh</span>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.5M20 4v5.5h-5.5"/></svg>
+  </button>
+  <button id="bell" type="button" aria-label="Snow notifications for Solon" aria-pressed="false" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 21h4"/></svg>
   </button>
   <div class="seg" role="group" aria-label="Units">
     <button type="button" data-unit="in">in</button><button type="button" data-unit="cm">cm</button>
@@ -51,7 +56,6 @@
   <div id="content" hidden>
     <div id="bigsnow"></div>
     <div id="alerts"></div>
-    <p id="alertsetup" hidden></p>
     <div id="outlook" hidden></div>
 
     <div class="split">

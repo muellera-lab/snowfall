@@ -39,8 +39,11 @@ p { margin: 8px 0; }
 #locate, #refresh { height: 42px; padding: 2px 16px 0; border: 1px solid rgb(255 255 255 / .35); border-radius: 21px; background: rgb(6 18 38 / .35); white-space: nowrap; transition: background .15s; }
 .round { display: none; flex: none; width: 42px; height: 42px; padding: 0; place-items: center; border: 1px solid rgb(255 255 255 / .35); border-radius: 50%; background: rgb(6 18 38 / .35); }
 .bar svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-#refresh svg { display: none; }
-#locate:hover, #refresh:hover, .round:hover { background: rgb(6 18 38 / .6); }
+#refresh svg, #locate svg { display: none; }
+#bell { display: grid; place-items: center; flex: none; width: 42px; height: 42px; margin-left: auto; padding: 0; border: 1px solid rgb(255 255 255 / .35); border-radius: 50%; background: rgb(6 18 38 / .35); transition: background .15s; }
+#bell[hidden] { display: none; } #bell[aria-pressed=true] { background: #fff; color: #0d2440; } #bell[aria-pressed=true] svg { fill: currentColor; } #bell:disabled { opacity: .6; }
+#bell:not([hidden]) + .seg { margin-left: 0; }
+#bell[aria-pressed=false]:hover, #locate:hover, #refresh:hover, .round:hover { background: rgb(6 18 38 / .6); }
 .seg { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: 21px; padding: 2px; background: var(--bg); }
 .seg button { border: 0; background: none; min-height: 36px; padding: 2px 14px 0; border-radius: 18px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .seg [aria-pressed=true] { background: var(--ink); color: var(--bg); }
@@ -93,8 +96,6 @@ main { max-width: 1280px; margin: auto; padding: 32px 24px 48px; }
 .alert summary { cursor: pointer; } .alert p { white-space: pre-line; max-width: 70ch; overflow-wrap: anywhere; }
 .alert .accum { display: block; margin-top: 4px; }
 .alert.big { margin-bottom: 24px; } .big h2 { font-size: 20px; } .big ul { list-style: none; margin: 8px 0; padding: 0; } .big li { display: flex; justify-content: space-between; gap: 16px; max-width: 420px; padding: 3px 0; } .big p { margin: 0; }
-#alertsetup { margin: -12px 0 28px; font-size: 15px; color: var(--dim); }
-#alertsetup small { display: block; margin-top: 2px; font-size: 13px; }
 #outlook { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; margin-bottom: 32px; }
 #outlook[hidden] { display: none; }
 .card { background: var(--panel); border-radius: 14px; padding: 16px 18px; }
@@ -228,11 +229,15 @@ footer { margin-top: 40px; font-size: 14px; color: var(--dim); } footer p { max-
   .track small { white-space: normal; }
   .icon { width: 24px; height: 24px; }
 }
-/* Narrowest phones: Refresh becomes an icon so everything stays on one row. */
-@media (max-width: 429px) {
+/* On phones Refresh, then Use my location, become icons so everything stays on one row. */
+@media (max-width: 519px) {
   #refresh { display: grid; place-items: center; width: 42px; padding: 0; }
   #refresh span { display: none; } #refresh svg { display: block; }
   .searching #refresh { display: none; }
+}
+@media (max-width: 429px) {
+  .bar:not(.searching) #locate { display: grid; place-items: center; width: 42px; padding: 0; }
+  #locate span { display: none; } #locate svg { display: block; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
