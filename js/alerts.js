@@ -1,6 +1,6 @@
 // Phone notifications for winter alerts. This page signs the device up; alerts/worker.js, run by
 // Cloudflare, does the checking and sending. With no address here, the app doesn't offer alerts.
-const ALERT_SERVICE = '';
+const ALERT_SERVICE = 'https://snowfall.andreas-71d.workers.dev';
 const canPush = !!ALERT_SERVICE && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
 const toBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
