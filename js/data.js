@@ -152,9 +152,34 @@ async function fetchAlerts(place) {
   } catch { return null; }
 }
 
+const plain = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f.]/g, '').toLowerCase().trim();
+
+// The place search knows "Alta, Utah" and "Alta, UT", but not "Alta Utah" or a half-typed "Alta, Uta".
+// When it finds nothing, look up the town alone and match the rest against the start of its state or country.
 async function searchPlaces(q) {
-  const d = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?count=6&name=${encodeURIComponent(q)}`);
-  return (d.results || []).map(r => ({
+  const ask = async (name, count) => (await getJSON(`https://geocoding-api.open-meteo.com/v1/search?count=${count}&name=${encodeURIComponent(name)}`)).results || [];
+  q = q.replace(/\s+/g, ' ').replace(/[\s,]+$/, '').trim();
+  const comma = q.indexOf(','), words = q.split(' ');
+  const splits = comma > 0 ? [[q.slice(0, comma), q.slice(comma + 1)]] // town, region
+    : [1, 2].filter(n => words.length > n).map(n => [words.slice(0, -n).join(' '), words.slice(-n).join(' ')]);
+  let hits = [], town = comma > 0 ? splits[0][0] : q;
+  if (comma < 0 && splits[0]?.[1].length === 2) { // "Aspen CO" is a town and state, unless no town there has that name
+    hits = await ask(splits[0].join(', '), 20);
+    if (hits.some(r => plain(r.name) === plain(splits[0][0]))) town = splits[0][0]; else hits = [];
+  }
+  if (!hits.length) hits = await ask(q, 20);
+  for (const [name, rest] of splits) {
+    if (hits.length) break;
+    town = name.trim();
+    const region = plain(rest.split(',')[0]);
+    if (town.length < 2) continue;
+    if (comma < 0) hits = await ask(`${town}, ${region}`, 20);
+    if (hits.length) break;
+    const all = await ask(town, 100), starts = v => plain(v).startsWith(region);
+    hits = [...all.filter(r => starts(r.admin1)), ...all.filter(r => !starts(r.admin1) && (starts(r.country) || starts(r.country_code)))];
+  }
+  const exact = r => plain(r.name) === plain(town); // "Alta" before "Altay"
+  return [...hits.filter(exact), ...hits.filter(r => !exact(r))].slice(0, 8).map(r => ({
     name: r.name, region: [r.admin1, r.country_code].filter(Boolean).join(', '),
     lat: +r.latitude.toFixed(4), lon: +r.longitude.toFixed(4),
   }));

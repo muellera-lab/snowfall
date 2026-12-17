@@ -476,7 +476,7 @@ async function runSearch() {
     const r = await searchPlaces(q);
     if (token !== searchToken) return;
     found = r;
-    showResults(r.length ? r.map((p, i) => `<li><button type="button" data-found="${i}">${esc(p.name)} <small>${esc(p.region)}</small></button></li>`).join('') : '<li class="none">No places found. Try the town name alone.</li>');
+    showResults(r.length ? r.map((p, i) => `<li><button type="button" data-found="${i}">${esc(p.name)} <small>${esc(p.region)}</small></button></li>`).join('') : '<li class="none">No places found. Check the spelling, or try the town name alone.</li>');
   } catch (e) { if (token === searchToken) showResults(`<li class="none">${esc(e.message)}</li>`); }
 }
 // On phones the search box is tucked behind a magnifying glass.
