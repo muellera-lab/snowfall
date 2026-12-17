@@ -2,6 +2,7 @@
 // the drift is the estimated snow on the ground each hour, with its lake-effect part in teal.
 // The dashed line is all the snow that has fallen, so the gap is what melted or settled. Flakes fall only over days with snow, and they lean with the wind.
 // In Florida, stunned iguanas fall instead, over days that get colder than 45°F.
+// With over a foot of snow on the ground, a Jeep Rubicon climbs the tallest slope of the drift.
 const Scene = {
   days: [], flakes: [], grow: 1, frame: 0, visible: true,
   calm: matchMedia('(prefers-reduced-motion: reduce)'),
@@ -36,6 +37,8 @@ const Scene = {
     this.setSky(hour);
     const smooth = v => v.map((_, i) => { const w = v.slice(Math.max(0, i - 3), i + 4); return w.reduce((a, b) => a + b, 0) / w.length; });
     this.pack = pack && { depth: smooth(pack.depth), lake: smooth(pack.lake), fallen: smooth(pack.fallen) };
+    this.deep = Math.max(0, ...(pack?.depth ?? [])) > 30.48; // over a foot on the ground at some point
+    this.jeep = null;
     this.scale = Math.max(15, ...(pack?.fallen ?? [])); // full height is at least 15 cm, so light snow looks light
     this.start = animate && !this.calm.matches ? performance.now() : 0;
     this.grow = this.start ? 0 : 1;
@@ -72,6 +75,7 @@ const Scene = {
     this.cold = this.days.map((d, i) => d.iguanas ? i : -1).filter(i => i >= 0);
     this.flakes = this.cold.length ? Array.from({ length: Math.ceil(this.cold.length * Math.max(0.8, this.W / 900)) }, () => this.iguana(true))
       : Array.from({ length: n }, () => this.flake(true));
+    this.jeep = this.deep ? this.route(this.jeep) : null;
     // Pines stand behind the drift and get buried as it deepens. Fixed pseudo-random layout.
     const rnd = i => { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
     this.pines = Array.from({ length: Math.ceil(this.W / 46) }, (_, i) => ({
@@ -96,6 +100,86 @@ const Scene = {
     const x = Math.max(size, Math.min(this.W - size, (day + Math.random()) / this.days.length * this.W));
     return { iguana: true, x, y: anywhere ? Math.random() * this.surface(x) : -size - Math.random() * 160, size, v: 60 + size * 2.5,
       turn: Math.random() * 6.3, spin: (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random()), flip: Math.random() < 0.5 ? -1 : 1, rest: 0 };
+  },
+
+  // Where the Jeep stands when centered near x: both wheels on the snow, tilted with the slope.
+  // Beyond MAX_TILT it would look like it is falling, so the tilt stops there.
+  MAX_TILT: 0.8,
+  stand(x, size) {
+    let tilt = 0, half = size * 0.3, left, right;
+    for (let i = 0; i < 4; i++) {
+      const dx = half * Math.cos(tilt);
+      left = this.surface(x - dx); right = this.surface(x + dx);
+      tilt = Math.atan2(right - left, dx * 2);
+    }
+    return { x, y: (left + right) / 2, tilt };
+  },
+
+  // The tallest climb that ends on over a foot of snow, far enough from the edges for the whole Jeep to fit.
+  route(old) {
+    const size = this.W < 660 ? 46 : 66, edge = size * 0.84 + 2, grow = this.grow;
+    if (this.W < edge * 2) return null;
+    this.grow = 1; // plan on the finished drift
+    const base = this.H - this.ledge, foot = Math.min(30.48, Math.max(...this.pack.depth)) / this.scale * this.rise;
+    let best = null, run = null, top = null;
+    const close = () => { if (run && base - Math.min(run.y0, run.y1) >= foot - 1 && (!best || Math.abs(run.y1 - run.y0) > Math.abs(best.y1 - best.y0))) best = run; run = null; };
+    for (let x = edge; x <= this.W - edge; x += 2) {
+      const s = this.stand(x, size), up = -Math.sign(s.tilt), ok = Math.abs(s.tilt) > 0.06 && Math.abs(s.tilt) <= this.MAX_TILT;
+      if (!top || s.y < top.y) top = s;
+      if (run && (!ok || up !== run.up)) close();
+      if (ok) { run ??= { up, x0: x, y0: s.y }; run.x1 = x; run.y1 = s.y; }
+    }
+    close();
+    this.grow = grow;
+    // Level or cliff-like snow has no slope to climb: park on the highest spot that fits.
+    const [from, to, face] = best ? (best.up > 0 ? [best.x0, best.x1, 1] : [best.x1, best.x0, -1]) : [top.x, top.x, top.tilt > 0.06 ? -1 : 1];
+    return { size, from, to, face, at: old?.at ?? 0.4, way: old?.way ?? 1, wait: 0, roll: 0 };
+  },
+
+  // Crawls up the slope, stops at the top, backs down and goes again.
+  driveJeep(j, dt) {
+    const length = Math.abs(j.to - j.from);
+    if (length < 2) return;
+    if (j.wait > 0) { j.wait -= dt; return; }
+    const step = j.size * 0.22 * dt;
+    j.at += j.way * step / length; j.roll += j.way * step / (j.size * 0.135);
+    if (j.at >= 1 || j.at <= 0) { j.at = Math.max(0, Math.min(1, j.at)); j.wait = j.way > 0 ? 2 : 0.8; j.way = -j.way; }
+  },
+
+  // Side view, facing right. 100 units long with its wheels resting on y = 0.
+  drawJeep(j) {
+    const c = this.ctx, { x, y, tilt } = this.stand(j.from + (j.to - j.from) * j.at, j.size), k = j.size / 100;
+    const shape = (color, points) => { c.fillStyle = color; c.beginPath(); for (const p of points) c.lineTo(...p); c.closePath(); c.fill(); };
+    const RED = '#d4322c', DARK = '#1d2126';
+    c.save();
+    c.translate(x, y + 1); c.rotate(Math.max(-this.MAX_TILT, Math.min(this.MAX_TILT, tilt))); c.scale(k * j.face, k);
+    c.lineJoin = c.lineCap = 'round';
+    c.fillStyle = DARK;
+    c.beginPath(); c.roundRect(-52, -44, 9, 25, 3); c.fill();                     // spare wheel
+    shape(DARK, [[-43, -21], [44, -21], [44, -14], [-43, -14]]);                  // frame and rock rails
+    shape(DARK, [[-43, -44], [-42, -65], [8, -65], [18, -43]]);                   // hardtop
+    shape('#bfe0ee', [[-38, -46], [-37, -60], [-22, -60], [-22, -46]]);           // windows
+    shape('#bfe0ee', [[-18, -45], [-18, -60], [-6, -60], [-6, -45]]);
+    shape('#bfe0ee', [[-2, -45], [-2, -60], [6, -60], [12.5, -45]]);
+    shape(RED, [[-43, -46], [15, -46], [17, -43], [43, -40], [45, -37], [45, -20], [-43, -20]]); // tub and hood
+    c.strokeStyle = 'rgb(0 0 0 / .35)'; c.lineWidth = 1.4;                        // doors
+    c.beginPath(); for (const d of [-20, -4, 13]) { c.moveTo(d, -45); c.lineTo(d, -21); } c.stroke();
+    shape(DARK, [[20, -39.5], [38, -37.6], [38, -34.6], [20, -36.5]]);            // hood decal
+    c.fillStyle = '#ffe9a6'; c.beginPath(); c.arc(44, -33, 4, 0, 6.3); c.fill();  // headlight
+    shape(DARK, [[42, -23], [53, -23], [53, -17], [42, -17]]);                    // winch bumper
+    shape('#ff8a4a', [[50, -17], [53, -17], [53, -13], [50, -13]]);               // tow hook
+    for (const w of [-30, 30]) {
+      shape(DARK, [[w - 18, -20], [w - 13, -31], [w + 13, -31], [w + 18, -20]]);  // squared fender flare
+      c.save(); c.translate(w, -13.5); c.rotate(j.roll);
+      c.fillStyle = '#0f1215'; c.beginPath();                                     // knobby tire
+      for (let i = 0; i < 32; i++) { const r = i % 4 < 2 ? 14 : 12.4, a = i * Math.PI / 16; c.lineTo(r * Math.cos(a), r * Math.sin(a)); }
+      c.fill();
+      c.fillStyle = '#aab4bd'; c.beginPath(); c.arc(0, 0, 7, 0, 6.3); c.fill();
+      c.strokeStyle = '#0f1215'; c.lineWidth = 1.6; c.beginPath();
+      for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4; c.moveTo(0, 0); c.lineTo(6.5 * Math.cos(a), 6.5 * Math.sin(a)); }
+      c.stroke(); c.restore();
+    }
+    c.restore();
   },
 
   // Side view, facing right, about two sizes long with the tail.
@@ -134,6 +218,7 @@ const Scene = {
     this.last = t;
     if (this.grow < 1) { const k = Math.max(0, Math.min(1, (t - this.start) / 1400)); this.grow = 1 - (1 - k) ** 3; }
     if (!this.calm.matches) {
+      if (this.jeep) this.driveJeep(this.jeep, dt);
       for (let i = 0; i < this.flakes.length; i++) {
         const f = this.flakes[i];
         if (f.iguana) {
@@ -148,7 +233,7 @@ const Scene = {
       }
     }
     this.draw();
-    if (!this.calm.matches && (this.flakes.length || this.grow < 1)) this.frame = requestAnimationFrame(n => this.tick(n));
+    if (!this.calm.matches && (this.flakes.length || this.grow < 1 || this.jeep)) this.frame = requestAnimationFrame(n => this.tick(n));
   },
 
   trace(series, reverse) {
@@ -216,6 +301,7 @@ const Scene = {
     c.fillStyle = snow; this.drift('depth');
     c.fillStyle = '#7fd8c5'; this.drift('lake');
     c.fillStyle = '#e3edf5'; c.fillRect(0, base, this.W, this.ledge + 1);
+    if (this.jeep) this.drawJeep(this.jeep);
     for (const f of this.flakes) {
       if (!f.iguana) continue;
       c.globalAlpha = Math.max(0.35, Math.min(1, f.y / base)) * Math.min(1, (2.5 - f.rest) * 2); // fainter behind the text
